@@ -1,0 +1,466 @@
+"use client";
+
+import React, { useEffect, useState, useCallback, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  SlidersHorizontal,
+  Sparkles,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  SearchX,
+} from "lucide-react";
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
+import { CompareBar } from "@/components/layout/CompareBar";
+import { AiFinderDrawer } from "@/components/ai/AiFinderDrawer";
+import { SearchBar } from "@/components/search/SearchBar";
+import { ProductCard } from "@/components/ui/ProductCard";
+import { ProductCardSkeleton } from "@/components/ui/Skeleton";
+import { apiRequest } from "@/lib/api";
+import type { Category, PaginationMeta, Product } from "@/types";
+
+function ExploreContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [aiOpen, setAiOpen] = useState(false);
+
+  const q = searchParams.get("q") || "";
+  const category = searchParams.get("category") || "all";
+  const minPrice = searchParams.get("minPrice") || "";
+  const maxPrice = searchParams.get("maxPrice") || "";
+  const rating = searchParams.get("rating") || "";
+  const fileType = searchParams.get("fileType") || "all";
+  const sort = searchParams.get("sort") || "newest";
+  const page = Number(searchParams.get("page") || "1") || 1;
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    total: 0,
+    page: 1,
+    pageSize: 9,
+    totalPages: 1,
+  });
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [fileTypes, setFileTypes] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [localMin, setLocalMin] = useState(minPrice);
+  const [localMax, setLocalMax] = useState(maxPrice);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
+
+  useEffect(() => {
+    setLocalMin(minPrice);
+    setLocalMax(maxPrice);
+  }, [minPrice, maxPrice]);
+
+  const updateParams = useCallback(
+    (updates: Record<string, string | null>, resetPage = true) => {
+      const next = new URLSearchParams(searchParams.toString());
+      Object.entries(updates).forEach(([k, v]) => {
+        if (!v || v === "all") next.delete(k);
+        else next.set(k, v);
+      });
+      if (resetPage && !("page" in updates)) {
+        next.delete("page");
+      }
+      const qs = next.toString();
+      router.push(qs ? `/explore?${qs}` : "/explore", { scroll: false });
+    },
+    [router, searchParams]
+  );
+
+  const resetAllFilters = () => {
+    router.push("/explore");
+  };
+
+  // Load filter metadata once
+  useEffect(() => {
+    Promise.allSettled([
+      apiRequest<{ data: Category[] }>("/api/v1/categories"),
+      apiRequest<{ data: string[] }>("/api/v1/products/file-types"),
+    ]).then(([catRes, ftRes]) => {
+      if (catRes.status === "fulfilled") setCategories(catRes.value.data || []);
+      if (ftRes.status === "fulfilled") setFileTypes(ftRes.value.data || []);
+    });
+  }, []);
+
+  // Load products dynamically from backend whenever URL query changes
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (category && category !== "all") params.set("category", category);
+    if (minPrice) params.set("minPrice", minPrice);
+    if (maxPrice) params.set("maxPrice", maxPrice);
+    if (rating) params.set("rating", rating);
+    if (fileType && fileType !== "all") params.set("fileType", fileType);
+    if (sort) params.set("sort", sort);
+    params.set("page", String(page));
+    params.set("limit", "9");
+
+    apiRequest<{ data: Product[]; pagination: PaginationMeta }>(
+      `/api/v1/products?${params.toString()}`
+    )
+      .then((res) => {
+        if (!active) return;
+        setProducts(res.data || []);
+        if (res.pagination) setPagination(res.pagination);
+      })
+      .catch(() => {
+        if (!active) return;
+        setProducts([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [q, category, minPrice, maxPrice, rating, fileType, sort, page]);
+
+  const hasActiveFilters = Boolean(
+    q || (category && category !== "all") || minPrice || maxPrice || rating || (fileType && fileType !== "all")
+  );
+
+  const filterPanel = (
+    <div className="space-y-6 rounded-2xl border border-line bg-surface p-5">
+      <div className="flex items-center justify-between border-b border-line pb-3">
+        <h2 className="font-heading text-sm font-bold text-ink">Filters</h2>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={resetAllFilters}
+            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-accent hover:underline"
+          >
+            <RotateCcw size={12} /> Reset
+          </button>
+        )}
+      </div>
+
+      {/* Category */}
+      <div>
+        <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          Category
+        </label>
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => updateParams({ category: "all" })}
+            className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors ${
+              category === "all"
+                ? "bg-ink font-semibold text-white"
+                : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
+            }`}
+          >
+            <span>All Categories</span>
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.slug}
+              type="button"
+              onClick={() => updateParams({ category: cat.slug })}
+              className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors ${
+                category === cat.slug
+                  ? "bg-ink font-semibold text-white"
+                  : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
+              }`}
+            >
+              <span className="truncate">{cat.name}</span>
+              {typeof cat.productCount === "number" && (
+                <span className="font-mono text-[11px] opacity-70">{cat.productCount}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Price Range */}
+      <div>
+        <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          Price Range ($)
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            type="number"
+            min="0"
+            placeholder="Min"
+            value={localMin}
+            onChange={(e) => setLocalMin(e.target.value)}
+            className="h-9 rounded-lg border border-line-strong bg-canvas px-2.5 text-xs text-ink focus:border-accent focus:outline-none"
+          />
+          <input
+            type="number"
+            min="0"
+            placeholder="Max"
+            value={localMax}
+            onChange={(e) => setLocalMax(e.target.value)}
+            className="h-9 rounded-lg border border-line-strong bg-canvas px-2.5 text-xs text-ink focus:border-accent focus:outline-none"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            updateParams({
+              minPrice: localMin || null,
+              maxPrice: localMax || null,
+            })
+          }
+          className="mt-2 h-8 w-full cursor-pointer rounded-lg border border-line-strong bg-surface text-xs font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+        >
+          Apply Price
+        </button>
+      </div>
+
+      {/* Rating */}
+      <div>
+        <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          Minimum Rating
+        </label>
+        <select
+          value={rating}
+          onChange={(e) => updateParams({ rating: e.target.value || null })}
+          className="h-9 w-full rounded-lg border border-line-strong bg-canvas px-2.5 text-xs text-ink focus:border-accent focus:outline-none"
+        >
+          <option value="">Any rating</option>
+          <option value="4.5">4.5★ & up</option>
+          <option value="4">4.0★ & up</option>
+          <option value="3">3.0★ & up</option>
+        </select>
+      </div>
+
+      {/* File Type */}
+      <div>
+        <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          File Type
+        </label>
+        <select
+          value={fileType}
+          onChange={(e) => updateParams({ fileType: e.target.value })}
+          className="h-9 w-full rounded-lg border border-line-strong bg-canvas px-2.5 text-xs text-ink focus:border-accent focus:outline-none"
+        >
+          <option value="all">All Formats</option>
+          {fileTypes.map((ft) => (
+            <option key={ft} value={ft}>
+              {ft}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas">
+      <Navbar onOpenAi={() => setAiOpen(true)} />
+
+      <main className="flex-1">
+        {/* Top Banner */}
+        <section className="border-b border-line bg-surface">
+          <div className="pm-container py-10">
+            <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+                  Digital Marketplace
+                </p>
+                <h1 className="font-heading mt-1.5 text-3xl font-bold text-ink sm:text-4xl">
+                  Explore Products
+                </h1>
+                <p className="mt-2 max-w-xl text-sm text-ink-muted">
+                  Browse approved templates, UI kits, code starters, illustrations, and e-books.
+                  Every filter and search runs live on our MongoDB backend.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAiOpen(true)}
+                className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 self-start rounded-xl border border-blue-200 bg-accent-soft px-4 text-xs font-semibold text-accent transition-colors hover:bg-blue-100 lg:self-auto"
+              >
+                <Sparkles size={14} />
+                Need help choosing? Ask AI Finder
+              </button>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex-1">
+                <SearchBar
+                  initialValue={q}
+                  size="md"
+                  onSearch={(kw) => updateParams({ q: kw || null })}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowMobileFilters((v) => !v)}
+                  className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-xs font-semibold text-ink lg:hidden"
+                >
+                  <SlidersHorizontal size={14} />
+                  Filters
+                </button>
+                <select
+                  value={sort}
+                  onChange={(e) => updateParams({ sort: e.target.value })}
+                  aria-label="Sort products"
+                  className="h-11 rounded-xl border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink focus:border-accent focus:outline-none"
+                >
+                  <option value="newest">Recently Added</option>
+                  <option value="popular">Best Selling / Popular</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                  <option value="rating">Highest Rated</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Main Grid */}
+        <section className="pm-container py-10">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            {/* Sidebar */}
+            <aside className={`lg:col-span-3 ${showMobileFilters ? "block" : "hidden lg:block"}`}>
+              <div className="sticky top-22">{filterPanel}</div>
+            </aside>
+
+            {/* Results */}
+            <div className="lg:col-span-9">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-ink-muted">
+                  Showing{" "}
+                  <span className="font-mono font-bold text-ink">{products.length}</span> of{" "}
+                  <span className="font-mono font-bold text-ink">{pagination.total}</span>{" "}
+                  approved assets
+                  {q && (
+                    <span>
+                      {" "}
+                      for <strong className="text-ink">&ldquo;{q}&rdquo;</strong>
+                    </span>
+                  )}
+                </p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="cursor-pointer text-xs font-semibold text-accent hover:underline"
+                  >
+                    Clear all filters
+                  </button>
+                )}
+              </div>
+
+              {loading ? (
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                    <ProductCardSkeleton key={i} />
+                  ))}
+                </div>
+              ) : products.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-18 text-center">
+                  <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-subtle text-ink-muted">
+                    <SearchX size={26} />
+                  </span>
+                  <h3 className="font-heading mt-4 text-lg font-bold text-ink">
+                    No matching products found
+                  </h3>
+                  <p className="mt-2 max-w-md text-sm text-ink-muted">
+                    Try adjusting your search keyword, expanding your price range, or clearing
+                    active filters to browse the full catalog.
+                  </p>
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-ink px-5 text-xs font-semibold text-white hover:bg-accent"
+                    >
+                      <RotateCcw size={14} />
+                      Reset Filters
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiOpen(true)}
+                      className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-line-strong bg-surface px-5 text-xs font-semibold text-ink hover:border-accent hover:text-accent"
+                    >
+                      <Sparkles size={14} />
+                      Try AI Finder
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                    {products.map((p) => (
+                      <ProductCard key={p.id} product={p} />
+                    ))}
+                  </div>
+
+                  {/* Pagination */}
+                  {pagination.totalPages > 1 && (
+                    <div className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-5 py-3.5">
+                      <p className="text-xs text-ink-muted">
+                        Page <strong className="text-ink">{pagination.page}</strong> of{" "}
+                        <strong className="text-ink">{pagination.totalPages}</strong> (
+                        {pagination.pageSize} per page)
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={pagination.page <= 1}
+                          onClick={() => updateParams({ page: String(pagination.page - 1) }, false)}
+                          className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          <ChevronLeft size={14} /> Prev
+                        </button>
+                        {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => updateParams({ page: String(p) }, false)}
+                            className={`h-9 w-9 cursor-pointer rounded-lg text-xs font-semibold transition-colors ${
+                              p === pagination.page
+                                ? "bg-ink text-white"
+                                : "border border-line text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                            }`}
+                          >
+                            {p}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={pagination.page >= pagination.totalPages}
+                          onClick={() => updateParams({ page: String(pagination.page + 1) }, false)}
+                          className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          Next <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+      <CompareBar />
+      <AiFinderDrawer open={aiOpen} onClose={() => setAiOpen(false)} />
+    </div>
+  );
+}
+
+export default function ExplorePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-muted">
+          Loading marketplace catalog...
+        </div>
+      }
+    >
+      <ExploreContent />
+    </Suspense>
+  );
+}
