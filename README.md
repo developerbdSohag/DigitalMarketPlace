@@ -2,8 +2,8 @@
 
 Multi-vendor digital product marketplace backend built with **Express.js**, **TypeScript**, **MongoDB**, **Better Auth (MongoDB Adapter + JWT/Bearer plugins)**, **Stripe**, and **Generative AI Recommendations**.
 
-- **Live API URL:** `https://your-pixelmart-server.vercel.app` (update after Vercel deploy)
-- **Live Client URL:** `https://your-pixelmart-client.vercel.app` (update after Vercel deploy)
+- **Live API URL:** `https://pixelmart-server-delta.vercel.app`
+- **Live Client URL:** `https://pixelmart-client-one.vercel.app`
 
 ## Key Features
 
