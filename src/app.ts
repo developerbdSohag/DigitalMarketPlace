@@ -60,23 +60,16 @@ app.use(
   })
 );
 
-// Ensure DB + Better Auth initialized for every incoming serverless/local request
-app.use(async (_req, _res, next) => {
-  try {
-    await ensureServerReady();
-    next();
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Health & root status endpoints
+// Health & root status endpoints (always available before DB middleware)
 app.get("/", (_req, res) => {
   res.json({
     success: true,
     name: "PixelMart API",
     version: "1.0.0",
     status: "operational",
+    dbConfigured: Boolean(env.mongodbUri),
+    stripeConfigured: Boolean(env.stripeSecretKey),
+    aiConfigured: Boolean(env.geminiApiKey || env.openaiApiKey),
     timestamp: new Date().toISOString(),
   });
 });
@@ -86,8 +79,19 @@ app.get("/api/health", (_req, res) => {
     success: true,
     status: "ok",
     environment: env.nodeEnv,
+    dbConfigured: Boolean(env.mongodbUri),
     timestamp: new Date().toISOString(),
   });
+});
+
+// Ensure DB + Better Auth initialized for every incoming API request
+app.use(async (_req, _res, next) => {
+  try {
+    await ensureServerReady();
+    next();
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Stripe webhook MUST receive raw body BEFORE express.json()
