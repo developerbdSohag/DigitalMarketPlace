@@ -2,8 +2,8 @@
 
 Editorial, recruiter-ready multi-vendor digital product marketplace built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Framer Motion**, **Recharts**, and **Better Auth**.
 
-- **Live Site URL:** `https://your-pixelmart-client.vercel.app` (update after Vercel deploy)
-- **Server API URL:** `https://your-pixelmart-server.vercel.app` (update after Vercel deploy)
+- **Live Site URL:** `https://pixelmart-client-one.vercel.app`
+- **Server API URL:** `https://pixelmart-server-delta.vercel.app`
 
 ## Purpose
 
