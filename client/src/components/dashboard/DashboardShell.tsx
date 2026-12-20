@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { Badge } from "@/components/ui/Badge";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types";
@@ -155,10 +156,10 @@ export function DashboardShell({ role, title, subtitle, action, children }: Dash
               key={item.href}
               href={item.href}
               className={cn(
-                "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
+                "flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-semibold transition-all",
                 active
-                  ? "bg-ink text-white shadow-xs"
-                  : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                  ? "pm-neu-btn-active"
+                  : "text-ink-muted hover:bg-surface-subtle hover:text-violet-600 dark:hover:text-violet-400"
               )}
             >
               <Icon size={17} />
@@ -248,6 +249,7 @@ export function DashboardShell({ role, title, subtitle, action, children }: Dash
 
           <div className="flex shrink-0 items-center gap-2.5">
             {action}
+            <ThemeToggle />
             <Badge tone="accent" className="hidden uppercase sm:inline-flex">
               {user.role}
             </Badge>

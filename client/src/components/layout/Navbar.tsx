@@ -12,8 +12,14 @@ import {
   Sparkles,
   User,
   GitCompare,
+  Home,
+  Compass,
+  Store,
+  LogIn,
+  UserPlus,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useCompare } from "@/context/CompareContext";
@@ -49,9 +55,9 @@ export function Navbar({ onOpenAi }: NavbarProps) {
   };
 
   const navLinks = [
-    { href: "/", label: "Home" },
-    { href: "/explore", label: "Explore Products" },
-    { href: "/become-a-seller", label: "Become a Seller" },
+    { href: "/", label: "Home", icon: Home },
+    { href: "/explore", label: "Explore Products", icon: Compass },
+    { href: "/become-a-seller", label: "Become a Seller", icon: Store },
   ];
 
   const dashboardHref = getDashboardPath(user?.role);
@@ -59,32 +65,37 @@ export function Navbar({ onOpenAi }: NavbarProps) {
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 w-full border-b transition-all duration-200",
+        "sticky top-0 z-40 w-full border-b backdrop-blur-md transition-all duration-300",
+        "bg-[#eef2f7]/95 dark:bg-[#0f172a]/92",
         scrolled
-          ? "border-line bg-surface/92 backdrop-blur-md shadow-[0_1px_12px_rgba(15,23,42,0.05)]"
-          : "border-transparent bg-canvas/90 backdrop-blur-sm"
+          ? "border-line shadow-[0_6px_24px_-12px_rgba(15,23,42,0.18)] dark:shadow-[0_6px_24px_-10px_rgba(0,0,0,0.6)]"
+          : "border-line/70"
       )}
     >
-      <div className="pm-container flex h-16 items-center justify-between gap-4">
+      <div className="pm-container flex h-18 items-center justify-between gap-4">
         <Logo size="md" />
 
-        {/* Desktop Nav */}
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary navigation">
+        {/* Desktop Nav — sculpted neumorphic bar with unmistakable active tab */}
+        <nav
+          className="pm-neu-nav-tray hidden items-center gap-2 rounded-full p-1.5 md:flex"
+          aria-label="Primary navigation"
+        >
           {navLinks.map((link) => {
+            const Icon = link.icon;
             const active =
               link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
             return (
               <Link
                 key={link.href}
                 href={link.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-lg px-3.5 py-2 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-surface-subtle text-ink"
-                    : "text-ink-muted hover:bg-surface-subtle/70 hover:text-ink"
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold tracking-wide whitespace-nowrap",
+                  active ? "pm-neu-btn-active" : "pm-neu-btn"
                 )}
               >
-                {link.label}
+                <Icon size={14} className={active ? "text-white" : "opacity-80"} />
+                <span>{link.label}</span>
               </Link>
             );
           })}
@@ -92,24 +103,29 @@ export function Navbar({ onOpenAi }: NavbarProps) {
             <button
               type="button"
               onClick={onOpenAi}
-              className="ml-1 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent transition-colors hover:bg-blue-100"
+              className="pm-neu-btn-accent inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold tracking-wide whitespace-nowrap"
             >
               <Sparkles size={13} />
-              AI Finder
+              <span>AI Finder</span>
             </button>
           )}
         </nav>
 
         {/* Right Actions */}
         <div className="hidden items-center gap-2.5 md:flex">
+          <ThemeToggle />
+
           {compareItems.length > 0 && (
             <Link
               href="/compare"
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted transition-colors hover:border-ink/30 hover:text-ink"
+              className={cn(
+                "relative inline-flex h-9 w-9 items-center justify-center rounded-full",
+                pathname.startsWith("/compare") ? "pm-neu-btn-active" : "pm-neu-icon-btn"
+              )}
               title="Compare products"
             >
-              <GitCompare size={16} />
-              <span className="absolute -top-1.5 -right-1.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-ink px-1 text-[10px] font-bold text-white">
+              <GitCompare size={15} />
+              <span className="absolute -top-1 -right-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-bold text-white shadow-sm">
                 {compareItems.length}
               </span>
             </Link>
@@ -117,31 +133,42 @@ export function Navbar({ onOpenAi }: NavbarProps) {
 
           <Link
             href="/checkout"
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted transition-colors hover:border-ink/30 hover:text-ink"
+            className={cn(
+              "relative inline-flex h-9 w-9 items-center justify-center rounded-full",
+              pathname.startsWith("/checkout") ? "pm-neu-btn-active" : "pm-neu-icon-btn"
+            )}
             title="Shopping Cart & Checkout"
           >
-            <ShoppingBag size={16} />
+            <ShoppingBag size={15} />
             {cartCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
+              <span className="absolute -top-1 -right-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold text-white shadow-sm">
                 {cartCount}
               </span>
             )}
           </Link>
 
           {loading ? (
-            <div className="h-9 w-28 animate-pulse rounded-lg bg-surface-subtle" />
+            <div className="h-9 w-28 animate-pulse rounded-full bg-surface-subtle" />
           ) : isAuthenticated && user ? (
             <div className="flex items-center gap-2">
               <Link
                 href={dashboardHref}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent"
+                className={cn(
+                  "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold",
+                  pathname.startsWith("/dashboard") ? "pm-neu-btn-active" : "pm-neu-btn-active"
+                )}
               >
                 <LayoutDashboard size={14} />
-                Dashboard
+                <span>Dashboard</span>
               </Link>
               <Link
                 href="/profile"
-                className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface"
+                className={cn(
+                  "inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-full",
+                  pathname.startsWith("/profile")
+                    ? "ring-2 ring-blue-600 ring-offset-2 ring-offset-canvas"
+                    : "pm-neu-icon-btn"
+                )}
                 title={`${user.name} (${user.role})`}
               >
                 {user.photoURL || user.image ? (
@@ -151,46 +178,55 @@ export function Navbar({ onOpenAi }: NavbarProps) {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <User size={16} className="text-ink-muted" />
+                  <User size={15} />
                 )}
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink-muted transition-colors hover:border-danger/40 hover:text-danger"
+                className="pm-neu-btn inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold hover:!text-danger"
                 title="Sign out"
               >
-                <LogOut size={14} />
-                Logout
+                <LogOut size={13} />
+                <span>Logout</span>
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <Link
                 href="/login"
-                className="inline-flex h-9 items-center rounded-lg border border-line-strong bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-subtle"
+                className={cn(
+                  "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold",
+                  pathname === "/login" ? "pm-neu-btn-active" : "pm-neu-btn"
+                )}
               >
-                Login
+                <LogIn size={13} />
+                <span>Login</span>
               </Link>
               <Link
                 href="/register"
-                className="inline-flex h-9 items-center rounded-lg bg-ink px-4 text-xs font-semibold text-white transition-colors hover:bg-accent"
+                className="pm-neu-btn-active inline-flex h-9 items-center gap-1.5 rounded-full px-4.5 text-xs font-semibold"
               >
-                Register
+                <UserPlus size={13} />
+                <span>Register</span>
               </Link>
             </div>
           )}
         </div>
 
-        {/* Mobile toggle */}
+        {/* Mobile actions */}
         <div className="flex items-center gap-2 md:hidden">
+          <ThemeToggle />
           <Link
             href="/checkout"
-            className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-ink"
+            className={cn(
+              "relative inline-flex h-9 w-9 items-center justify-center rounded-full",
+              pathname.startsWith("/checkout") ? "pm-neu-btn-active" : "pm-neu-icon-btn"
+            )}
           >
-            <ShoppingBag size={16} />
+            <ShoppingBag size={15} />
             {cartCount > 0 && (
-              <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
+              <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold text-white">
                 {cartCount}
               </span>
             )}
@@ -198,30 +234,37 @@ export function Navbar({ onOpenAi }: NavbarProps) {
           <button
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink"
+            className="pm-neu-icon-btn inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full"
             aria-label="Toggle menu"
           >
-            {mobileOpen ? <X size={18} /> : <Menu size={18} />}
+            {mobileOpen ? <X size={17} /> : <Menu size={17} />}
           </button>
         </div>
       </div>
 
       {/* Mobile Menu */}
       {mobileOpen && (
-        <div className="border-t border-line bg-surface md:hidden">
-          <div className="pm-container flex flex-col gap-1 py-4">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={cn(
-                  "rounded-lg px-3 py-2.5 text-sm font-medium",
-                  pathname === link.href ? "bg-surface-subtle text-ink" : "text-ink-muted"
-                )}
-              >
-                {link.label}
-              </Link>
-            ))}
+        <div className="border-t border-line bg-[#eef2f7] dark:bg-[#0f172a] md:hidden">
+          <div className="pm-container flex flex-col gap-2.5 py-4">
+            {navLinks.map((link) => {
+              const Icon = link.icon;
+              const active =
+                link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-full px-4 py-2.5 text-sm font-semibold",
+                    active ? "pm-neu-btn-active" : "pm-neu-btn"
+                  )}
+                >
+                  <Icon size={15} />
+                  <span>{link.label}</span>
+                </Link>
+              );
+            })}
             {onOpenAi && (
               <button
                 type="button"
@@ -229,51 +272,57 @@ export function Navbar({ onOpenAi }: NavbarProps) {
                   setMobileOpen(false);
                   onOpenAi();
                 }}
-                className="flex cursor-pointer items-center gap-2 rounded-lg bg-accent-soft px-3 py-2.5 text-left text-sm font-semibold text-accent"
+                className="pm-neu-btn-accent flex cursor-pointer items-center gap-2.5 rounded-full px-4 py-2.5 text-left text-sm font-semibold"
               >
                 <Sparkles size={15} />
-                AI Product Finder
+                <span>AI Product Finder</span>
               </button>
             )}
-            <div className="my-2 border-t border-line" />
+            <div className="my-1 border-t border-line" />
             {isAuthenticated && user ? (
               <>
                 <Link
                   href={dashboardHref}
-                  className="flex items-center gap-2 rounded-lg bg-ink px-3.5 py-2.5 text-sm font-semibold text-white"
+                  className="pm-neu-btn-active flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold"
                 >
                   <LayoutDashboard size={15} />
-                  Dashboard ({user.role})
+                  <span>Dashboard ({user.role})</span>
                 </Link>
                 <Link
                   href="/profile"
-                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-ink"
+                  className={cn(
+                    "flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold",
+                    pathname.startsWith("/profile") ? "pm-neu-btn-active" : "pm-neu-btn"
+                  )}
                 >
                   <User size={15} />
-                  Profile
+                  <span>Profile</span>
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-danger"
+                  className="pm-neu-btn flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 text-left text-sm font-semibold !text-danger"
                 >
                   <LogOut size={15} />
-                  Logout
+                  <span>Logout</span>
                 </button>
               </>
             ) : (
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <Link
                   href="/login"
-                  className="flex h-10 items-center justify-center rounded-lg border border-line-strong text-sm font-semibold text-ink"
+                  className={cn(
+                    "flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-semibold",
+                    pathname === "/login" ? "pm-neu-btn-active" : "pm-neu-btn"
+                  )}
                 >
-                  Login
+                  <LogIn size={14} /> Login
                 </Link>
                 <Link
                   href="/register"
-                  className="flex h-10 items-center justify-center rounded-lg bg-ink text-sm font-semibold text-white"
+                  className="pm-neu-btn-active flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-semibold"
                 >
-                  Register
+                  <UserPlus size={14} /> Register
                 </Link>
               </div>
             )}

@@ -11,23 +11,20 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
-  primary:
-    "bg-ink text-white hover:bg-accent active:bg-accent-hover shadow-xs border border-transparent",
-  secondary:
-    "bg-accent text-white hover:bg-accent-hover shadow-xs border border-transparent",
-  outline:
-    "bg-surface text-ink border border-line-strong hover:bg-surface-subtle hover:border-ink/30",
+  primary: "pm-neu-btn-active border border-transparent",
+  secondary: "pm-neu-btn-accent border border-transparent",
+  outline: "pm-neu-btn border border-transparent",
   ghost:
-    "bg-transparent text-ink-muted hover:text-ink hover:bg-surface-subtle border border-transparent",
+    "bg-transparent text-ink-muted hover:text-violet-600 dark:hover:text-violet-400 hover:bg-surface-subtle border border-transparent",
   danger:
-    "bg-danger text-white hover:bg-red-800 border border-transparent shadow-xs",
+    "bg-danger text-white hover:bg-red-700 border border-transparent shadow-sm hover:shadow-[inset_-2px_-2px_5px_rgba(255,255,255,0.2),inset_2px_2px_5px_rgba(0,0,0,0.3)]",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: "h-9 px-3.5 text-xs font-semibold rounded-lg gap-1.5",
-  md: "h-10 px-4.5 text-sm font-semibold rounded-lg gap-2",
-  lg: "h-12 px-6 text-sm font-semibold rounded-xl gap-2",
-  icon: "h-9 w-9 rounded-lg justify-center",
+  sm: "h-9 px-4 text-xs font-semibold rounded-full gap-1.5",
+  md: "h-10 px-5 text-sm font-semibold rounded-full gap-2",
+  lg: "h-12 px-6 text-sm font-semibold rounded-full gap-2",
+  icon: "h-9 w-9 rounded-full justify-center",
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

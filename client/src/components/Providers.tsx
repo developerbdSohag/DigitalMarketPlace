@@ -2,28 +2,39 @@
 
 import React from "react";
 import { Toaster } from "sonner";
+import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
 import { CompareProvider } from "@/context/CompareContext";
 
+function ThemedToaster() {
+  const { theme } = useTheme();
+  return (
+    <Toaster
+      position="top-right"
+      richColors
+      theme={theme}
+      toastOptions={{
+        style: {
+          fontFamily: "var(--font-sans)",
+          borderRadius: "10px",
+        },
+      }}
+    />
+  );
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <AuthProvider>
-      <CartProvider>
-        <CompareProvider>
-          {children}
-          <Toaster
-            position="top-right"
-            richColors
-            toastOptions={{
-              style: {
-                fontFamily: "var(--font-sans)",
-                borderRadius: "10px",
-              },
-            }}
-          />
-        </CompareProvider>
-      </CartProvider>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <CartProvider>
+          <CompareProvider>
+            {children}
+            <ThemedToaster />
+          </CompareProvider>
+        </CartProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }

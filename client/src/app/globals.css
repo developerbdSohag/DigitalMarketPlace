@@ -1,23 +1,85 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --pm-canvas: #f1f4f9;
+  --pm-surface: #ffffff;
+  --pm-surface-subtle: #e8edf5;
+  --pm-ink: #0f172a;
+  --pm-ink-muted: #475569;
+  --pm-ink-subtle: #64748b;
+  --pm-line: #dde4ee;
+  --pm-line-strong: #c8d2e1;
+  --pm-accent: #2563eb;
+  --pm-accent-hover: #1d4ed8;
+  --pm-accent-soft: #eff6ff;
+  --pm-success: #047857;
+  --pm-success-soft: #ecfdf5;
+  --pm-warning: #b45309;
+  --pm-warning-soft: #fffbeb;
+  --pm-danger: #b91c1c;
+  --pm-danger-soft: #fef2f2;
+  --pm-header-bg: rgba(241, 245, 249, 0.94);
+
+  /* Neumorphism shadows — Light Mode */
+  --pm-neu-bg: #eef2f7;
+  --pm-neu-text: #475569;
+  --pm-neu-hover-text: #7c3aed;
+  --pm-neu-shadow: -5px -5px 10px rgba(255, 255, 255, 0.85), 5px 5px 10px rgba(15, 23, 42, 0.16);
+  --pm-neu-shadow-hover: -1px -1px 5px rgba(255, 255, 255, 0.65), 1px 1px 5px rgba(15, 23, 42, 0.2), inset -2px -2px 5px rgba(255, 255, 255, 0.95), inset 2px 2px 4px rgba(15, 23, 42, 0.2);
+  --pm-neu-primary-shadow: -4px -4px 10px rgba(255, 255, 255, 0.7), 5px 5px 12px rgba(37, 99, 235, 0.35);
+  --pm-neu-primary-shadow-hover: -1px -1px 4px rgba(255, 255, 255, 0.5), 1px 1px 5px rgba(15, 23, 42, 0.35), inset -2px -2px 5px rgba(255, 255, 255, 0.25), inset 2px 2px 5px rgba(15, 23, 42, 0.35);
+}
+
+.dark {
+  --pm-canvas: #0b1120;
+  --pm-surface: #111827;
+  --pm-surface-subtle: #1e293b;
+  --pm-ink: #f1f5f9;
+  --pm-ink-muted: #94a3b8;
+  --pm-ink-subtle: #64748b;
+  --pm-line: #1f2937;
+  --pm-line-strong: #334155;
+  --pm-accent: #3b82f6;
+  --pm-accent-hover: #60a5fa;
+  --pm-accent-soft: rgba(59, 130, 246, 0.16);
+  --pm-success: #34d399;
+  --pm-success-soft: rgba(16, 185, 129, 0.16);
+  --pm-warning: #fbbf24;
+  --pm-warning-soft: rgba(245, 158, 11, 0.16);
+  --pm-danger: #f87171;
+  --pm-danger-soft: rgba(239, 68, 68, 0.16);
+  --pm-header-bg: rgba(15, 23, 42, 0.92);
+
+  /* Neumorphism shadows — Dark Mode */
+  --pm-neu-bg: #161f33;
+  --pm-neu-text: #cbd5e1;
+  --pm-neu-hover-text: #a78bfa;
+  --pm-neu-shadow: -4px -4px 9px rgba(255, 255, 255, 0.055), 5px 5px 12px rgba(0, 0, 0, 0.55);
+  --pm-neu-shadow-hover: -1px -1px 4px rgba(255, 255, 255, 0.04), 1px 1px 5px rgba(0, 0, 0, 0.5), inset -2px -2px 5px rgba(255, 255, 255, 0.06), inset 2px 2px 5px rgba(0, 0, 0, 0.65);
+  --pm-neu-primary-shadow: -4px -4px 10px rgba(99, 102, 241, 0.16), 5px 5px 14px rgba(0, 0, 0, 0.55);
+  --pm-neu-primary-shadow-hover: -1px -1px 4px rgba(255, 255, 255, 0.12), 1px 1px 5px rgba(0, 0, 0, 0.55), inset -2px -2px 5px rgba(255, 255, 255, 0.16), inset 2px 2px 5px rgba(0, 0, 0, 0.45);
+}
+
 @theme inline {
-  --color-canvas: #fafaf8;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f3f3ef;
-  --color-ink: #0f172a;
-  --color-ink-muted: #52525b;
-  --color-ink-subtle: #71717a;
-  --color-line: #e4e4e0;
-  --color-line-strong: #d4d4ce;
-  --color-accent: #1d4ed8;
-  --color-accent-hover: #1e40af;
-  --color-accent-soft: #eff6ff;
-  --color-success: #047857;
-  --color-success-soft: #ecfdf5;
-  --color-warning: #b45309;
-  --color-warning-soft: #fffbeb;
-  --color-danger: #b91c1c;
-  --color-danger-soft: #fef2f2;
+  --color-canvas: var(--pm-canvas);
+  --color-surface: var(--pm-surface);
+  --color-surface-subtle: var(--pm-surface-subtle);
+  --color-ink: var(--pm-ink);
+  --color-ink-muted: var(--pm-ink-muted);
+  --color-ink-subtle: var(--pm-ink-subtle);
+  --color-line: var(--pm-line);
+  --color-line-strong: var(--pm-line-strong);
+  --color-accent: var(--pm-accent);
+  --color-accent-hover: var(--pm-accent-hover);
+  --color-accent-soft: var(--pm-accent-soft);
+  --color-success: var(--pm-success);
+  --color-success-soft: var(--pm-success-soft);
+  --color-warning: var(--pm-warning);
+  --color-warning-soft: var(--pm-warning-soft);
+  --color-danger: var(--pm-danger);
+  --color-danger-soft: var(--pm-danger-soft);
 
   --font-sans: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -26,6 +88,11 @@
 
 html {
   scroll-behavior: smooth;
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 body {
@@ -35,6 +102,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 h1, h2, h3, h4, .font-heading {
@@ -72,6 +140,165 @@ h1, h2, h3, h4, .font-heading {
   background-size: 24px 24px;
 }
 
+html.dark .pm-grid-bg {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+}
+
+/* =============== NEUMORPHISM BUTTON SYSTEM =============== */
+.pm-neu-btn {
+  background-color: var(--pm-neu-bg);
+  color: var(--pm-neu-text);
+  box-shadow: var(--pm-neu-shadow);
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pm-neu-btn:hover {
+  box-shadow: var(--pm-neu-shadow-hover);
+  color: var(--pm-neu-hover-text);
+}
+
+.pm-neu-btn:active {
+  transform: scale(0.98);
+}
+
+.pm-neu-btn-active {
+  background: linear-gradient(135deg, #2563eb 0%, #6d28d9 100%);
+  color: #ffffff !important;
+  box-shadow: var(--pm-neu-primary-shadow);
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pm-neu-btn-active:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #5b21b6 100%);
+  color: #ffffff !important;
+  box-shadow: var(--pm-neu-primary-shadow-hover);
+}
+
+.pm-neu-btn-active:active {
+  transform: scale(0.98);
+}
+
+.pm-neu-btn-accent {
+  background-color: var(--pm-neu-bg);
+  color: var(--pm-accent);
+  box-shadow: var(--pm-neu-shadow);
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pm-neu-btn-accent:hover {
+  color: var(--pm-neu-hover-text);
+  box-shadow: var(--pm-neu-shadow-hover);
+}
+
+.pm-neu-icon-btn {
+  background-color: var(--pm-neu-bg);
+  color: var(--pm-neu-text);
+  box-shadow: var(--pm-neu-shadow);
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pm-neu-icon-btn:hover {
+  color: var(--pm-neu-hover-text);
+  box-shadow: var(--pm-neu-shadow-hover);
+}
+
+.pm-neu-nav-tray {
+  background-color: var(--pm-neu-bg);
+  box-shadow: inset -2px -2px 6px rgba(255, 255, 255, 0.7), inset 2px 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .pm-neu-nav-tray {
+  box-shadow: inset -2px -2px 6px rgba(255, 255, 255, 0.03), inset 2px 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+/* =============== DARK MODE CONTRAST SAFETY =============== */
+html.dark .bg-white {
+  background-color: #111827;
+}
+
+html.dark .bg-white\/90 {
+  background-color: rgba(17, 24, 39, 0.9);
+}
+
+html.dark .bg-white\/80 {
+  background-color: rgba(17, 24, 39, 0.8);
+}
+
+html.dark .border-white\/70 {
+  border-color: rgba(51, 65, 85, 0.8);
+}
+
+html.dark footer.bg-ink {
+  background-color: #070b14;
+  border-top-color: #1f2937;
+}
+
+html.dark div.bg-ink.text-white,
+html.dark aside.bg-ink.text-white {
+  background-color: #0f172a;
+  border: 1px solid #1e293b;
+}
+
+html.dark a.bg-ink.text-white,
+html.dark button.bg-ink.text-white,
+html.dark a.bg-ink,
+html.dark button.bg-ink {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+html.dark a.bg-ink.text-white:hover,
+html.dark button.bg-ink.text-white:hover,
+html.dark a.bg-ink:hover,
+html.dark button.bg-ink:hover {
+  background-color: #4f46e5;
+}
+
+html.dark span.bg-ink.text-white {
+  background-color: #1e293b;
+  color: #f8fafc;
+}
+
+html.dark span.bg-ink\/85 {
+  background-color: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+}
+
+html.dark .border-blue-200,
+html.dark .border-blue-100 {
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+html.dark .border-amber-200,
+html.dark .border-amber-200\/70 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+html.dark .border-red-200 {
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+html.dark .hover\:bg-blue-100:hover {
+  background-color: rgba(59, 130, 246, 0.25);
+}
+
+html.dark .hover\:bg-emerald-100:hover {
+  background-color: rgba(16, 185, 129, 0.25);
+}
+
+html.dark .hover\:bg-red-100:hover {
+  background-color: rgba(239, 68, 68, 0.25);
+}
+
+html.dark select option {
+  background-color: #111827;
+  color: #f1f5f9;
+}
+
 /* Custom slim scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
@@ -83,12 +310,12 @@ h1, h2, h3, h4, .font-heading {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d4d4ce;
+  background: var(--pm-line-strong);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a1a19a;
+  background: var(--pm-ink-subtle);
 }
 
 /* Focus ring consistency */

@@ -32,13 +32,31 @@ export const metadata: Metadata = {
     "Discover, purchase, and instantly download website templates, Figma UI kits, source code starters, illustrations, e-books, and pitch decks from independent creators.",
 };
 
+const themeInitScript = `
+(function() {
+  try {
+    var saved = localStorage.getItem("pm_theme");
+    var dark = saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (dark) document.documentElement.classList.add("dark");
+    else document.documentElement.classList.remove("dark");
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable} ${jetbrains.variable}`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${inter.variable} ${jakarta.variable} ${jetbrains.variable}`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-screen bg-canvas text-ink antialiased">
         <Providers>{children}</Providers>
       </body>

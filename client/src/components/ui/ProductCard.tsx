@@ -66,7 +66,7 @@ export function ProductCard({
               "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition-colors",
               comparing
                 ? "border-accent bg-accent text-white"
-                : "border-white/70 bg-white/90 text-ink hover:bg-white"
+                : "border-white/70 bg-white/90 text-[#0f172a] hover:bg-white dark:bg-[#0f172a]/85 dark:text-slate-100 dark:border-slate-700"
             )}
           >
             <GitCompare size={14} />
@@ -79,7 +79,7 @@ export function ProductCard({
               "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition-colors",
               saved
                 ? "border-red-500 bg-red-500 text-white"
-                : "border-white/70 bg-white/90 text-ink hover:bg-white"
+                : "border-white/70 bg-white/90 text-[#0f172a] hover:bg-white dark:bg-[#0f172a]/85 dark:text-slate-100 dark:border-slate-700"
             )}
           >
             <Heart size={14} className={saved ? "fill-current" : ""} />
@@ -136,7 +136,7 @@ export function ProductCard({
           </div>
           <Link
             href={`/products/${id}`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-xs font-semibold text-white transition-colors hover:bg-accent"
+            className="pm-neu-btn-active inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
           >
             View Details
             <ArrowUpRight size={13} />

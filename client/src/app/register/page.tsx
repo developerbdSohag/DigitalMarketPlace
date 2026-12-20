@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import Swal from "sweetalert2";
 import { Logo } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { authClient, fetchJwtToken, setStoredToken } from "@/lib/auth-client";
 import { useAuth } from "@/context/AuthContext";
 import { uploadImageToImgBB, validatePasswordStrength } from "@/lib/utils";
@@ -146,7 +147,10 @@ function RegisterForm() {
       </div>
 
       {/* Right Form */}
-      <div className="flex flex-col items-center justify-center bg-canvas px-4 py-12 sm:px-8 lg:col-span-7">
+      <div className="relative flex flex-col items-center justify-center bg-canvas px-4 py-12 sm:px-8 lg:col-span-7">
+        <div className="absolute top-5 right-5">
+          <ThemeToggle />
+        </div>
         <div className="mb-8 lg:hidden">
           <Logo size="md" />
         </div>

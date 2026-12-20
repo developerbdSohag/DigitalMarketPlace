@@ -24,8 +24,8 @@ export function Logo({ className, size = "md", href = "/", dark = false }: LogoP
     <span className={cn("inline-flex items-center gap-2.5 select-none", className)}>
       <span
         className={cn(
-          "inline-flex items-center justify-center bg-ink text-white shadow-sm",
-          dark && "bg-white text-ink",
+          "inline-flex items-center justify-center shadow-sm",
+          dark ? "bg-white text-[#0f172a]" : "bg-[#0f172a] text-white dark:bg-gradient-to-br dark:from-blue-600 dark:to-violet-600",
           iconSizes[size]
         )}
       >
@@ -37,7 +37,7 @@ export function Logo({ className, size = "md", href = "/", dark = false }: LogoP
           aria-hidden="true"
         >
           <rect x="3" y="3" width="8" height="8" rx="1.5" fill="currentColor" />
-          <rect x="13" y="3" width="8" height="8" rx="1.5" fill="#1D4ED8" />
+          <rect x="13" y="3" width="8" height="8" rx="1.5" fill={dark ? "#2563EB" : "#60A5FA"} />
           <rect x="3" y="13" width="8" height="8" rx="1.5" fill="currentColor" fillOpacity="0.45" />
           <rect x="13" y="13" width="8" height="8" rx="1.5" fill="currentColor" />
         </svg>
@@ -49,7 +49,7 @@ export function Logo({ className, size = "md", href = "/", dark = false }: LogoP
           textSizes[size]
         )}
       >
-        Pixel<span className={dark ? "text-blue-400" : "text-accent"}>Mart</span>
+        Pixel<span className={dark ? "text-blue-400" : "text-blue-600 dark:text-blue-400"}>Mart</span>
       </span>
     </span>
   );

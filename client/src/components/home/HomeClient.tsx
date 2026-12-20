@@ -180,7 +180,7 @@ export function HomeClient() {
                 >
                   <Link
                     href="/explore"
-                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-accent"
+                    className="pm-neu-btn-active inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-semibold"
                   >
                     Explore Products
                     <ArrowRight size={15} />
@@ -188,7 +188,7 @@ export function HomeClient() {
                   <button
                     type="button"
                     onClick={() => setAiOpen(true)}
-                    className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-line-strong bg-surface px-5 text-sm font-semibold text-ink transition-colors hover:border-accent hover:text-accent"
+                    className="pm-neu-btn inline-flex h-11 cursor-pointer items-center gap-2 rounded-full px-5 text-sm font-semibold"
                   >
                     <Sparkles size={15} className="text-accent" />
                     Ask AI Finder
@@ -283,7 +283,7 @@ export function HomeClient() {
               </div>
               <Link
                 href="/explore"
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+                className="pm-neu-btn inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-5 text-xs font-semibold"
               >
                 View All Assets
                 <ArrowRight size={14} />
@@ -331,7 +331,7 @@ export function HomeClient() {
                 </div>
                 <Link
                   href="/explore?sort=popular"
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-line-strong bg-canvas px-4 text-xs font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+                  className="pm-neu-btn inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-5 text-xs font-semibold"
                 >
                   See Best Sellers
                   <ArrowRight size={14} />
@@ -369,7 +369,7 @@ export function HomeClient() {
               </div>
               <Link
                 href="/become-a-seller"
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-ink px-4 text-xs font-semibold text-white transition-colors hover:bg-accent"
+                className="pm-neu-btn-active inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-5 text-xs font-semibold"
               >
                 Open Your Store
                 <ArrowRight size={14} />
