@@ -8,6 +8,7 @@ import { PublicShell } from "@/components/layout/PublicShell";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { ProductCardSkeleton } from "@/components/ui/Skeleton";
 import { apiRequest } from "@/lib/api";
+import { SHOWCASE_CREATORS, SHOWCASE_PRODUCTS } from "@/lib/showcase-data";
 import { formatDate } from "@/lib/utils";
 import type { Product } from "@/types";
 
@@ -27,7 +28,19 @@ export default function SellerProfilePage() {
         setSeller(res.data.seller);
         setProducts(res.data.products || []);
       })
-      .catch((err) => setError(err.message || "Creator not found."))
+      .catch((err) => {
+        const fallbackCreator = SHOWCASE_CREATORS.find((c) => c.id === sellerId);
+        if (fallbackCreator) {
+          setSeller({
+            ...fallbackCreator,
+            storeDescription: fallbackCreator.bio,
+            joinedAt: "2026-07-01T00:00:00.000Z",
+          });
+          setProducts(SHOWCASE_PRODUCTS.filter((p) => p.sellerId === sellerId));
+        } else {
+          setError(err.message || "Creator not found.");
+        }
+      })
       .finally(() => setLoading(false));
   }, [sellerId]);
 

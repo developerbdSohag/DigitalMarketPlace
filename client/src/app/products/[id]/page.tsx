@@ -30,6 +30,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useCompare } from "@/context/CompareContext";
 import { apiRequest, downloadProtectedProduct } from "@/lib/api";
+import { SHOWCASE_PRODUCTS, SHOWCASE_REVIEWS } from "@/lib/showcase-data";
 import {
   formatCurrency,
   formatDate,
@@ -70,7 +71,16 @@ export default function ProductDetailsPage() {
       const rRes = await apiRequest<{ data: Review[] }>(`/api/v1/reviews/product/${actualId}`);
       setReviews(rRes.data || []);
     } catch (err: any) {
-      setError(err.message || "Product not found.");
+      const fallback = SHOWCASE_PRODUCTS.find(
+        (p) => p.id === productId || p.slug === productId
+      );
+      if (fallback) {
+        setProduct(fallback);
+        setActiveImage(fallback.thumbnail);
+        setReviews(SHOWCASE_REVIEWS.filter((r) => r.productId === fallback.id));
+      } else {
+        setError(err.message || "Product not found.");
+      }
     } finally {
       setLoading(false);
     }

@@ -18,6 +18,11 @@ import { SearchBar } from "@/components/search/SearchBar";
 import { ProductCard } from "@/components/ui/ProductCard";
 import { ProductCardSkeleton } from "@/components/ui/Skeleton";
 import { apiRequest } from "@/lib/api";
+import {
+  SHOWCASE_CATEGORIES,
+  SHOWCASE_FILE_TYPES,
+  queryShowcaseProducts,
+} from "@/lib/showcase-data";
 import type { Category, PaginationMeta, Product } from "@/types";
 
 function ExploreContent() {
@@ -44,6 +49,7 @@ function ExploreContent() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [fileTypes, setFileTypes] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [localMin, setLocalMin] = useState(minPrice);
   const [localMax, setLocalMax] = useState(maxPrice);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -73,14 +79,16 @@ function ExploreContent() {
     router.push("/explore");
   };
 
-  // Load filter metadata once
+  // Load filter metadata once (with graceful showcase fallback when DB isn't connected yet)
   useEffect(() => {
     Promise.allSettled([
       apiRequest<{ data: Category[] }>("/api/v1/categories"),
       apiRequest<{ data: string[] }>("/api/v1/products/file-types"),
     ]).then(([catRes, ftRes]) => {
-      if (catRes.status === "fulfilled") setCategories(catRes.value.data || []);
-      if (ftRes.status === "fulfilled") setFileTypes(ftRes.value.data || []);
+      const liveCats = catRes.status === "fulfilled" ? catRes.value.data || [] : [];
+      const liveTypes = ftRes.status === "fulfilled" ? ftRes.value.data || [] : [];
+      setCategories(liveCats.length > 0 ? liveCats : SHOWCASE_CATEGORIES);
+      setFileTypes(liveTypes.length > 0 ? liveTypes : SHOWCASE_FILE_TYPES);
     });
   }, []);
 
@@ -104,12 +112,26 @@ function ExploreContent() {
     )
       .then((res) => {
         if (!active) return;
+        setIsPreviewMode(false);
         setProducts(res.data || []);
         if (res.pagination) setPagination(res.pagination);
       })
       .catch(() => {
         if (!active) return;
-        setProducts([]);
+        const preview = queryShowcaseProducts({
+          q,
+          category,
+          minPrice,
+          maxPrice,
+          rating,
+          fileType,
+          sort,
+          page,
+          limit: 9,
+        });
+        setIsPreviewMode(true);
+        setProducts(preview.data);
+        setPagination(preview.pagination);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -286,6 +308,7 @@ function ExploreContent() {
               <div className="flex-1">
                 <SearchBar
                   initialValue={q}
+                  variant="ice"
                   size="md"
                   onSearch={(kw) => updateParams({ q: kw || null })}
                 />
@@ -327,18 +350,25 @@ function ExploreContent() {
             {/* Results */}
             <div className="lg:col-span-9">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-ink-muted">
-                  Showing{" "}
-                  <span className="font-mono font-bold text-ink">{products.length}</span> of{" "}
-                  <span className="font-mono font-bold text-ink">{pagination.total}</span>{" "}
-                  approved assets
-                  {q && (
-                    <span>
-                      {" "}
-                      for <strong className="text-ink">&ldquo;{q}&rdquo;</strong>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <p className="text-sm text-ink-muted">
+                    Showing{" "}
+                    <span className="font-mono font-bold text-ink">{products.length}</span> of{" "}
+                    <span className="font-mono font-bold text-ink">{pagination.total}</span>{" "}
+                    approved assets
+                    {q && (
+                      <span>
+                        {" "}
+                        for <strong className="text-ink">&ldquo;{q}&rdquo;</strong>
+                      </span>
+                    )}
+                  </p>
+                  {isPreviewMode && (
+                    <span className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300">
+                      Preview Catalog
                     </span>
                   )}
-                </p>
+                </div>
                 {hasActiveFilters && (
                   <button
                     type="button"

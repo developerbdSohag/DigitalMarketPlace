@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
+  ArrowUpRight,
   BadgeCheck,
   ShieldCheck,
   Zap,
@@ -20,6 +21,10 @@ import {
   Presentation,
   BookOpen,
   Star,
+  LayoutGrid,
+  Shapes,
+  Flame,
+  Info,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -31,41 +36,117 @@ import { ProductCardSkeleton } from "@/components/ui/Skeleton";
 import { Reveal } from "@/components/ui/MotionWrap";
 import { Stars } from "@/components/ui/Stars";
 import { apiRequest } from "@/lib/api";
+import {
+  SHOWCASE_CATEGORIES,
+  SHOWCASE_CREATORS,
+  SHOWCASE_PRODUCTS,
+  SHOWCASE_REVIEWS,
+} from "@/lib/showcase-data";
 import type { Category, CreatorSummary, Product, Review } from "@/types";
 
-const QUICK_TAGS = ["Next.js", "Figma", "Dashboard", "Pitch Deck", "Icons", "E-Book"];
+const POPULAR_LINKS = [
+  {
+    label: "Next.js",
+    href: "/explore?q=nextjs",
+    icon: Code2,
+    pillClass:
+      "border-sky-200/90 bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white hover:border-sky-600 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500 dark:hover:text-white",
+  },
+  {
+    label: "Figma UI",
+    href: "/explore?category=ui-kits",
+    icon: LayoutGrid,
+    pillClass:
+      "border-violet-200/90 bg-violet-50 text-violet-700 hover:bg-violet-600 hover:text-white hover:border-violet-600 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300 dark:hover:bg-violet-500 dark:hover:text-white",
+  },
+  {
+    label: "Dashboard",
+    href: "/explore?q=dashboard",
+    icon: TrendingUp,
+    pillClass:
+      "border-emerald-200/90 bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500 dark:hover:text-white",
+  },
+  {
+    label: "Pitch Deck",
+    href: "/explore?category=presentation-templates",
+    icon: Presentation,
+    pillClass:
+      "border-amber-200/90 bg-amber-50 text-amber-700 hover:bg-amber-500 hover:text-white hover:border-amber-500 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500 dark:hover:text-white",
+  },
+  {
+    label: "Icons",
+    href: "/explore?category=graphics-icons",
+    icon: Shapes,
+    pillClass:
+      "border-rose-200/90 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white hover:border-rose-600 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white",
+  },
+  {
+    label: "E-Book",
+    href: "/explore?category=e-books",
+    icon: BookOpen,
+    pillClass:
+      "border-cyan-200/90 bg-cyan-50 text-cyan-700 hover:bg-cyan-600 hover:text-white hover:border-cyan-600 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500 dark:hover:text-white",
+  },
+  {
+    label: "Source Code",
+    href: "/explore?category=source-code",
+    icon: Layers,
+    pillClass:
+      "border-indigo-200/90 bg-indigo-50 text-indigo-700 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500 dark:hover:text-white",
+  },
+];
 
 const ASSET_SHOWCASE = [
   {
     title: "UI Systems",
     format: "FIG · SKETCH",
-    count: "Tokens & Auto-Layout",
+    subtitle: "Tokens & Auto-Layout",
+    stat: "4.9★ · 2 Kits",
+    priceFrom: "From $52",
+    accentBorder: "hover:border-blue-400/70 dark:hover:border-blue-400/60",
+    accentBadge: "bg-gradient-to-br from-blue-600 to-violet-600 text-white",
+    glowClass: "from-blue-500/20 via-indigo-500/10 to-transparent",
     icon: Layers,
-    img: "https://images.unsplash.com/photo-1581291518633-83b4ebd1d83e?w=600&q=80",
+    img: "/images/showcase/ui-systems.jpg",
     href: "/explore?category=ui-kits",
   },
   {
     title: "Source Code",
     format: "TSX · ZIP",
-    count: "Production Starters",
+    subtitle: "Production Starters",
+    stat: "4.9★ · Full-Stack",
+    priceFrom: "From $36",
+    accentBorder: "hover:border-emerald-400/70 dark:hover:border-emerald-400/60",
+    accentBadge: "bg-gradient-to-br from-emerald-500 to-cyan-600 text-white",
+    glowClass: "from-emerald-500/20 via-cyan-500/10 to-transparent",
     icon: Code2,
-    img: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600&q=80",
+    img: "/images/showcase/source-code.jpg",
     href: "/explore?category=source-code",
   },
   {
     title: "Pitch Decks",
     format: "PPTX · KEY",
-    count: "Investor-Ready Slides",
+    subtitle: "Investor-Ready Slides",
+    stat: "4.9★ · 64 Slides",
+    priceFrom: "From $29",
+    accentBorder: "hover:border-amber-400/70 dark:hover:border-amber-400/60",
+    accentBadge: "bg-gradient-to-br from-amber-500 to-rose-500 text-white",
+    glowClass: "from-amber-500/20 via-rose-500/10 to-transparent",
     icon: Presentation,
-    img: "https://images.unsplash.com/photo-1557804506-669a67965ba0?w=600&q=80",
+    img: "/images/showcase/pitch-decks.jpg",
     href: "/explore?category=presentation-templates",
   },
   {
     title: "Illustrations",
     format: "SVG · AI",
-    count: "Editorial Packs",
+    subtitle: "Editorial & 3D Packs",
+    stat: "4.8★ · 48 Scenes",
+    priceFrom: "From $34",
+    accentBorder: "hover:border-violet-400/70 dark:hover:border-violet-400/60",
+    accentBadge: "bg-gradient-to-br from-violet-600 to-fuchsia-500 text-white",
+    glowClass: "from-violet-500/20 via-fuchsia-500/10 to-transparent",
     icon: Palette,
-    img: "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?w=600&q=80",
+    img: "/images/showcase/illustrations.jpg",
     href: "/explore?category=illustrations",
   },
 ];
@@ -73,6 +154,7 @@ const ASSET_SHOWCASE = [
 export function HomeClient() {
   const [aiOpen, setAiOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [featured, setFeatured] = useState<Product[]>([]);
   const [trending, setTrending] = useState<Product[]>([]);
   const [recent, setRecent] = useState<Product[]>([]);
@@ -94,12 +176,33 @@ export function HomeClient() {
         ]);
 
         if (!active) return;
-        if (featRes.status === "fulfilled") setFeatured(featRes.value.data || []);
-        if (trendRes.status === "fulfilled") setTrending(trendRes.value.data || []);
-        if (recRes.status === "fulfilled") setRecent(recRes.value.data || []);
-        if (creatRes.status === "fulfilled") setCreators(creatRes.value.data || []);
-        if (revRes.status === "fulfilled") setReviews(revRes.value.data || []);
-        if (catRes.status === "fulfilled") setCategories(catRes.value.data || []);
+
+        const liveFeatured = featRes.status === "fulfilled" ? featRes.value.data || [] : [];
+        const liveTrending = trendRes.status === "fulfilled" ? trendRes.value.data || [] : [];
+        const liveRecent = recRes.status === "fulfilled" ? recRes.value.data || [] : [];
+        const liveCreators = creatRes.status === "fulfilled" ? creatRes.value.data || [] : [];
+        const liveReviews = revRes.status === "fulfilled" ? revRes.value.data || [] : [];
+        const liveCats = catRes.status === "fulfilled" ? catRes.value.data || [] : [];
+
+        const usingFallback = liveFeatured.length === 0;
+        setIsPreviewMode(usingFallback);
+
+        setFeatured(liveFeatured.length > 0 ? liveFeatured : SHOWCASE_PRODUCTS.slice(0, 6));
+        setTrending(
+          liveTrending.length > 0
+            ? liveTrending
+            : [...SHOWCASE_PRODUCTS].sort((a, b) => b.totalSales - a.totalSales).slice(0, 4)
+        );
+        setRecent(
+          liveRecent.length > 0
+            ? liveRecent
+            : [...SHOWCASE_PRODUCTS]
+                .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                .slice(0, 4)
+        );
+        setCreators(liveCreators.length > 0 ? liveCreators : SHOWCASE_CREATORS);
+        setReviews(liveReviews.length > 0 ? liveReviews : SHOWCASE_REVIEWS);
+        setCategories(liveCats.length > 0 ? liveCats : SHOWCASE_CATEGORIES);
       } finally {
         if (active) setLoading(false);
       }
@@ -116,28 +219,41 @@ export function HomeClient() {
       <main className="flex-1">
         {/* ================= HERO ================= */}
         <section className="relative overflow-hidden border-b border-line bg-surface pm-grid-bg">
-          <div className="pm-container py-14 lg:py-22">
+          {/* Subtle atmospheric glacial & violet backdrop halos */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-28 -left-24 h-80 w-80 rounded-full bg-sky-300/25 blur-3xl dark:bg-sky-500/18"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 -bottom-24 h-96 w-96 rounded-full bg-violet-300/25 blur-3xl dark:bg-violet-600/18"
+          />
+
+          <div className="pm-container relative z-10 py-14 lg:py-20">
             <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
-              {/* Left Copy & Search */}
+              {/* Left Copy & Glacial Ice Search */}
               <div className="lg:col-span-6">
                 <motion.div
                   initial={{ opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.4 }}
-                  className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-accent-soft px-3.5 py-1 text-xs font-semibold text-accent"
+                  className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50/90 px-3.5 py-1.5 text-xs font-semibold text-sky-700 shadow-xs dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
                 >
-                  <Sparkles size={13} />
-                  Curated by design engineers & independent studios
+                  <Sparkles size={13} className="text-blue-600 dark:text-cyan-300" />
+                  <span>Curated by design engineers & independent studios</span>
                 </motion.div>
 
                 <motion.h1
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.45, delay: 0.05 }}
-                  className="font-heading mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-[54px]"
+                  className="font-heading mt-5 text-4xl font-extrabold leading-[1.06] tracking-tight text-ink sm:text-5xl lg:text-[56px]"
                 >
                   Digital craft,{" "}
-                  <span className="text-accent">ready to ship</span> in your next build.
+                  <span className="bg-gradient-to-r from-sky-600 via-blue-600 to-violet-600 bg-clip-text text-transparent dark:from-sky-400 dark:via-blue-400 dark:to-violet-400">
+                    ready to ship
+                  </span>{" "}
+                  in your next build.
                 </motion.h1>
 
                 <motion.p
@@ -150,25 +266,36 @@ export function HomeClient() {
                   starters, illustrations, and pitch decks from verified creators worldwide.
                 </motion.p>
 
-                {/* Reusable Search Bar */}
+                {/* Glacial Ice Search Bar surrounded by Snow, Mist & Dew */}
                 <motion.div
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.45, delay: 0.15 }}
                   className="mt-8 max-w-xl"
                 >
-                  <SearchBar />
-                  <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-medium text-ink-subtle">Popular:</span>
-                    {QUICK_TAGS.map((tag) => (
-                      <Link
-                        key={tag}
-                        href={`/explore?q=${encodeURIComponent(tag)}`}
-                        className="rounded-full border border-line bg-canvas px-2.5 py-1 font-medium text-ink-muted transition-colors hover:border-accent hover:text-accent"
-                      >
-                        {tag}
-                      </Link>
-                    ))}
+                  <SearchBar variant="ice" size="lg" />
+
+                  {/* Colorful Popular Category Links — every link returns real matching assets */}
+                  <div className="mt-5">
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+                      <Flame size={12} className="text-amber-500" />
+                      <span>Popular Searches</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {POPULAR_LINKS.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                          <Link
+                            key={item.label}
+                            href={item.href}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm ${item.pillClass}`}
+                          >
+                            <Icon size={12} />
+                            <span>{item.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
                   </div>
                 </motion.div>
 
@@ -176,7 +303,7 @@ export function HomeClient() {
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.45, delay: 0.22 }}
-                  className="mt-8 flex flex-wrap items-center gap-3"
+                  className="mt-8 flex flex-wrap items-center gap-3.5"
                 >
                   <Link
                     href="/explore"
@@ -190,48 +317,97 @@ export function HomeClient() {
                     onClick={() => setAiOpen(true)}
                     className="pm-neu-btn inline-flex h-11 cursor-pointer items-center gap-2 rounded-full px-5 text-sm font-semibold"
                   >
-                    <Sparkles size={15} className="text-accent" />
+                    <Sparkles size={15} className="text-violet-500" />
                     Ask AI Finder
                   </button>
                 </motion.div>
+
+                {/* Marketplace Trust Metrics */}
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, delay: 0.28 }}
+                  className="mt-8 flex flex-wrap items-center gap-6 border-t border-line pt-6 text-xs"
+                >
+                  <div>
+                    <p className="font-mono text-base font-bold text-ink">12+ Suites</p>
+                    <p className="text-ink-subtle">Curated Categories</p>
+                  </div>
+                  <div className="h-7 w-px bg-line" />
+                  <div>
+                    <p className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400">
+                      90% Share
+                    </p>
+                    <p className="text-ink-subtle">To Independent Creators</p>
+                  </div>
+                  <div className="h-7 w-px bg-line" />
+                  <div>
+                    <p className="font-mono text-base font-bold text-blue-600 dark:text-blue-400">
+                      4.9 ★ Avg
+                    </p>
+                    <p className="text-ink-subtle">Verified Buyer Reviews</p>
+                  </div>
+                </motion.div>
               </div>
 
-              {/* Right Visual Bento Showcase of Real Digital Asset Types */}
+              {/* Right Visual Bento Showcase of Eye-Catching Digital Asset Types */}
               <div className="lg:col-span-6">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {ASSET_SHOWCASE.map((item, idx) => {
                     const Icon = item.icon;
                     return (
                       <motion.div
                         key={item.title}
-                        initial={{ opacity: 0, y: 20 }}
+                        initial={{ opacity: 0, y: 22 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.45, delay: 0.1 + idx * 0.07 }}
-                        whileHover={{ y: -4 }}
+                        transition={{ duration: 0.45, delay: 0.1 + idx * 0.08 }}
+                        whileHover={{ y: -6, scale: 1.015 }}
                       >
                         <Link
                           href={item.href}
-                          className="group block overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_8px_28px_-14px_rgba(15,23,42,0.14)] transition-colors hover:border-accent/50"
+                          className={`group relative block overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_14px_34px_-16px_rgba(15,23,42,0.18)] transition-all duration-300 dark:shadow-[0_14px_36px_-14px_rgba(0,0,0,0.65)] ${item.accentBorder}`}
                         >
                           <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface-subtle">
                             <img
                               src={item.img}
                               alt={item.title}
-                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                              className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-108"
                             />
-                            <span className="absolute bottom-2.5 left-2.5 rounded-md bg-ink/85 px-2 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-sm">
+                            {/* Soft bottom gradient for crisp badge legibility */}
+                            <div
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute inset-0 bg-gradient-to-t ${item.glowClass} opacity-60 transition-opacity group-hover:opacity-85`}
+                            />
+                            <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300 backdrop-blur-md">
+                              <Star size={10} className="fill-amber-400 text-amber-400" />
+                              {item.stat.split(" · ")[0]}
+                            </span>
+                            <span className="absolute bottom-2.5 left-2.5 rounded-lg bg-slate-950/80 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-white backdrop-blur-md">
                               {item.format}
                             </span>
                           </div>
-                          <div className="flex items-center justify-between gap-2 p-3.5">
-                            <div>
-                              <h3 className="font-heading text-sm font-bold text-ink group-hover:text-accent">
-                                {item.title}
-                              </h3>
-                              <p className="text-[11px] text-ink-muted">{item.count}</p>
+                          <div className="flex items-center justify-between gap-3 p-4">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <h3 className="font-heading truncate text-sm font-bold text-ink transition-colors group-hover:text-accent">
+                                  {item.title}
+                                </h3>
+                                <ArrowUpRight
+                                  size={13}
+                                  className="shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent"
+                                />
+                              </div>
+                              <p className="mt-0.5 truncate text-[11px] text-ink-muted">
+                                {item.subtitle} ·{" "}
+                                <span className="font-mono font-semibold text-ink">
+                                  {item.priceFrom}
+                                </span>
+                              </p>
                             </div>
-                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-ink-muted group-hover:bg-accent-soft group-hover:text-accent">
-                              <Icon size={15} />
+                            <span
+                              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-sm transition-transform duration-300 group-hover:scale-110 ${item.accentBadge}`}
+                            >
+                              <Icon size={16} />
                             </span>
                           </div>
                         </Link>
@@ -252,14 +428,26 @@ export function HomeClient() {
                   <Link
                     key={cat.slug}
                     href={`/explore?category=${encodeURIComponent(cat.slug)}`}
-                    className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-canvas px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-ink hover:bg-ink hover:text-white"
+                    className="pm-neu-btn inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold"
                   >
                     <span>{cat.name}</span>
                     {typeof cat.productCount === "number" && (
-                      <span className="font-mono text-[10px] opacity-65">{cat.productCount}</span>
+                      <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] text-accent">
+                        {cat.productCount}
+                      </span>
                     )}
                   </Link>
                 ))}
+              </div>
+            )}
+
+            {isPreviewMode && !loading && (
+              <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-sky-200/80 bg-sky-50/80 px-3.5 py-1 text-[11px] font-medium text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/12 dark:text-sky-200">
+                <Info size={12} />
+                <span>
+                  Preview catalog active — connect MongoDB Atlas on the backend to switch seamlessly
+                  to live database listings.
+                </span>
               </div>
             )}
           </div>
@@ -297,18 +485,13 @@ export function HomeClient() {
                 <ProductCardSkeleton key={i} />
               ))}
             </div>
-          ) : featured.length > 0 ? (
+          ) : (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {featured.slice(0, 6).map((product, i) => (
                 <Reveal key={product.id} delay={i * 0.04} className="h-full">
                   <ProductCard product={product} />
                 </Reveal>
               ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-line-strong bg-surface p-12 text-center text-sm text-ink-muted">
-              No featured products available yet. Connect your MongoDB database and run the seed
-              script to populate the catalog.
             </div>
           )}
         </section>
@@ -505,7 +688,7 @@ export function HomeClient() {
                 </div>
                 <Link
                   href="/explore?sort=newest"
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:bg-ink hover:text-white"
+                  className="pm-neu-btn inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-5 text-xs font-semibold"
                 >
                   Browse Latest
                   <ArrowRight size={14} />
@@ -549,7 +732,7 @@ export function HomeClient() {
                       &ldquo;{review.comment}&rdquo;
                     </p>
                     <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex min-w-0 items-center gap-2.5">
                         <img
                           src={
                             review.buyerImage ||
@@ -652,14 +835,14 @@ export function HomeClient() {
                 <div className="mt-8 flex flex-wrap gap-3">
                   <Link
                     href="/become-a-seller"
-                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-600"
+                    className="pm-neu-btn-active inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold"
                   >
                     Become a Seller
                     <ArrowRight size={15} />
                   </Link>
                   <Link
                     href="/explore"
-                    className="inline-flex h-11 items-center rounded-xl border border-zinc-700 px-5 text-sm font-semibold text-white transition-colors hover:border-white"
+                    className="inline-flex h-11 items-center rounded-full border border-zinc-700 px-5 text-sm font-semibold text-white transition-colors hover:border-white"
                   >
                     Browse Catalog
                   </Link>
