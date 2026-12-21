@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -11,15 +11,17 @@ import {
   User,
   Image as ImageIcon,
   Upload,
-  Check,
+  CheckCircle2,
+  Circle,
   ArrowRight,
+  AlertCircle,
+  Database,
 } from "lucide-react";
 import { toast } from "sonner";
 import Swal from "sweetalert2";
-import { Logo } from "@/components/ui/Logo";
+import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { authClient, fetchJwtToken, setStoredToken } from "@/lib/auth-client";
+import { API_BASE_URL, authClient, fetchJwtToken, setStoredToken } from "@/lib/auth-client";
 import { useAuth } from "@/context/AuthContext";
 import { uploadImageToImgBB, validatePasswordStrength } from "@/lib/utils";
 
@@ -36,10 +38,22 @@ function RegisterForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [dbReady, setDbReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/api/health`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d?.dbConfigured === "boolean") setDbReady(d.dbConfigured);
+      })
+      .catch(() => {});
+  }, []);
 
   const hasMinLen = password.length >= 6;
   const hasUpper = /[A-Z]/.test(password);
   const hasLower = /[a-z]/.test(password);
+  const strengthScore = [hasMinLen, hasUpper, hasLower].filter(Boolean).length;
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -50,7 +64,7 @@ function RegisterForm() {
       setPhotoURL(url);
       toast.success("Profile photo uploaded!");
     } catch (err: any) {
-      toast.error(err.message || "Could not upload image. You can paste a direct URL instead.");
+      toast.error(err.message || "Could not upload image. Paste a direct URL instead.");
     } finally {
       setUploadingPhoto(false);
     }
@@ -58,23 +72,30 @@ function RegisterForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+
     if (name.trim().length < 2) {
-      toast.error("Please enter your full name (at least 2 characters).");
+      const msg = "Please enter your full name (at least 2 characters).";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
     if (!email.includes("@")) {
-      toast.error("Please enter a valid email address.");
+      const msg = "Please enter a valid email address.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
     const pwErr = validatePasswordStrength(password);
     if (pwErr) {
+      setFormError(pwErr);
       toast.error(pwErr);
       return;
     }
 
     const avatar =
       photoURL.trim() ||
-      `https://ui-avatars.com/api/?name=${encodeURIComponent(name.trim())}&background=1D4ED8&color=fff`;
+      `https://ui-avatars.com/api/?name=${encodeURIComponent(name.trim())}&background=2563EB&color=fff`;
 
     setLoading(true);
     try {
@@ -87,7 +108,15 @@ function RegisterForm() {
       } as any);
 
       if (result?.error) {
-        toast.error(result.error.message || "Registration failed.");
+        const rawMsg = result.error.message || "";
+        const friendly =
+          (result.error as any).code === "DB_NOT_CONFIGURED" ||
+          rawMsg.toLowerCase().includes("mongodb") ||
+          dbReady === false
+            ? "Database is not connected yet. Add MONGODB_URI to the pixelmart-server environment variables on Vercel and redeploy."
+            : rawMsg || "Registration failed. Please check your details.";
+        setFormError(friendly);
+        toast.error(friendly);
         return;
       }
 
@@ -100,8 +129,8 @@ function RegisterForm() {
         title: "Welcome to PixelMart!",
         text: "Your Buyer account has been created successfully.",
         icon: "success",
-        confirmButtonColor: "#1D4ED8",
-        confirmButtonText: "Continue",
+        confirmButtonColor: "#2563EB",
+        confirmButtonText: "Go to Dashboard",
       });
 
       if (redirectTarget && redirectTarget.startsWith("/")) {
@@ -110,185 +139,213 @@ function RegisterForm() {
         router.push("/dashboard/buyer");
       }
     } catch (err: any) {
-      toast.error(err?.message || "Registration failed. Please try again.");
+      const friendly =
+        dbReady === false
+          ? "Database is not connected yet. Add MONGODB_URI in Vercel → pixelmart-server → Environment Variables and redeploy."
+          : err?.message || "Registration failed. Please try again.";
+      setFormError(friendly);
+      toast.error(friendly);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="grid min-h-screen grid-cols-1 lg:grid-cols-12">
-      {/* Left Brand Panel */}
-      <div className="hidden flex-col justify-between bg-ink p-12 text-white lg:col-span-5 lg:flex">
-        <Logo size="lg" dark />
-        <div className="space-y-5">
-          <h1 className="font-heading text-3xl font-bold leading-tight">
-            Build faster with curated digital assets from independent creators.
-          </h1>
-          <ul className="space-y-3 text-sm text-zinc-300">
-            {[
-              "Instant downloads after Stripe-verified checkout",
-              "Save wishlists and compare up to 3 products side by side",
-              "Apply to become a Seller anytime from your account",
-              "Every new account starts safely with the Buyer role",
-            ].map((item) => (
-              <li key={item} className="flex items-start gap-2.5">
-                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent/25 text-blue-300">
-                  <Check size={12} />
-                </span>
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p className="text-xs text-zinc-500">
-          © {new Date().getFullYear()} PixelMart Digital Marketplace
-        </p>
-      </div>
-
-      {/* Right Form */}
-      <div className="relative flex flex-col items-center justify-center bg-canvas px-4 py-12 sm:px-8 lg:col-span-7">
-        <div className="absolute top-5 right-5">
-          <ThemeToggle />
-        </div>
-        <div className="mb-8 lg:hidden">
-          <Logo size="md" />
-        </div>
-
-        <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-8 shadow-[0_12px_36px_-18px_rgba(15,23,42,0.12)]">
-          <div className="mb-6">
-            <h2 className="font-heading text-2xl font-bold text-ink">Create your account</h2>
-            <p className="mt-1.5 text-sm text-ink-muted">
-              Join PixelMart as a Buyer. You can apply to sell later.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-ink">Full Name *</label>
-              <div className="relative">
-                <User
-                  size={16}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
-                />
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Aria Chen"
-                  className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3.5 pl-10 text-sm text-ink focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/10"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-ink">Email Address *</label>
-              <div className="relative">
-                <Mail
-                  size={16}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
-                />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3.5 pl-10 text-sm text-ink focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/10"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-ink">
-                Profile Photo (URL or ImgBB upload)
-              </label>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <ImageIcon
-                    size={16}
-                    className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
-                  />
-                  <input
-                    type="url"
-                    value={photoURL}
-                    onChange={(e) => setPhotoURL(e.target.value)}
-                    placeholder="https://..."
-                    className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3 pl-10 text-sm text-ink focus:border-accent focus:outline-none"
-                  />
-                </div>
-                <label className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-subtle">
-                  <Upload size={14} />
-                  {uploadingPhoto ? "..." : "Upload"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handlePhotoUpload}
-                    disabled={uploadingPhoto}
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-ink">Password *</label>
-              <div className="relative">
-                <Lock
-                  size={16}
-                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
-                />
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Create a strong password"
-                  className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-10 pl-10 text-sm text-ink focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((s) => !s)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer text-ink-subtle hover:text-ink"
-                  aria-label="Toggle password visibility"
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap gap-3 text-[11px]">
-                <span className={hasMinLen ? "font-semibold text-success" : "text-ink-subtle"}>
-                  ✓ 6+ chars
-                </span>
-                <span className={hasUpper ? "font-semibold text-success" : "text-ink-subtle"}>
-                  ✓ Uppercase letter
-                </span>
-                <span className={hasLower ? "font-semibold text-success" : "text-ink-subtle"}>
-                  ✓ Lowercase letter
-                </span>
-              </div>
-            </div>
-
-            <Button type="submit" size="lg" loading={loading} className="w-full">
-              Create Account
-              <ArrowRight size={15} />
-            </Button>
-          </form>
-
-          <p className="mt-6 text-center text-xs text-ink-muted">
-            Already have an account?{" "}
-            <Link href="/login" className="font-semibold text-accent hover:underline">
-              Sign in here
-            </Link>
+    <AuthShell
+      badge="Free Buyer Account"
+      headline="Start building with curated digital assets."
+      subcopy="Create your account in seconds. Every member receives the Buyer role by default and can apply to sell anytime."
+    >
+      <div className="mb-6 flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-2xl font-extrabold text-ink">Create your account</h2>
+          <p className="mt-1.5 text-sm text-ink-muted">
+            Join PixelMart as a Buyer. You can apply to sell later.
           </p>
         </div>
-
-        <Link href="/" className="mt-6 text-xs font-medium text-ink-muted hover:text-ink">
-          ← Back to Marketplace Home
-        </Link>
+        {photoURL.trim().startsWith("http") && (
+          <img
+            src={photoURL}
+            alt="Avatar preview"
+            className="h-11 w-11 shrink-0 rounded-full border-2 border-accent object-cover shadow-sm"
+          />
+        )}
       </div>
-    </div>
+
+      {dbReady === false && (
+        <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-amber-300/70 bg-warning-soft p-3.5 text-xs leading-relaxed text-warning">
+          <Database size={16} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="font-bold">Database Setup Pending</p>
+            <p className="mt-0.5">
+              Registration requires MongoDB Atlas. Set{" "}
+              <code className="rounded bg-black/5 px-1 py-0.5 font-mono dark:bg-white/10">
+                MONGODB_URI
+              </code>{" "}
+              on <strong>pixelmart-server</strong> in Vercel and redeploy.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {formError && (
+        <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-red-200 bg-danger-soft p-3.5 text-xs leading-relaxed text-danger">
+          <AlertCircle size={15} className="mt-0.5 shrink-0" />
+          <p className="font-medium">{formError}</p>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-ink">Full Name *</label>
+          <div className="relative">
+            <User
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
+            />
+            <input
+              type="text"
+              required
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Sohag Ahmed"
+              className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3.5 pl-10 text-sm text-ink transition-all focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/12"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-ink">Email Address *</label>
+          <div className="relative">
+            <Mail
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
+            />
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
+              className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3.5 pl-10 text-sm text-ink transition-all focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/12"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-ink">
+            Profile Photo{" "}
+            <span className="font-normal text-ink-subtle">(optional URL or ImgBB upload)</span>
+          </label>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <ImageIcon
+                size={16}
+                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
+              />
+              <input
+                type="url"
+                value={photoURL}
+                onChange={(e) => setPhotoURL(e.target.value)}
+                placeholder="https://..."
+                className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3 pl-10 text-sm text-ink transition-all focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/12"
+              />
+            </div>
+            <label className="pm-neu-btn inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold">
+              <Upload size={14} />
+              <span>{uploadingPhoto ? "..." : "Upload"}</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handlePhotoUpload}
+                disabled={uploadingPhoto}
+              />
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-semibold text-ink">Password *</label>
+          <div className="relative">
+            <Lock
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
+            />
+            <input
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Create a strong password"
+              className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-10 pl-10 text-sm text-ink transition-all focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/12"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((s) => !s)}
+              className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer text-ink-subtle hover:text-ink"
+              aria-label="Toggle password visibility"
+            >
+              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+
+          {/* Strength meter bar */}
+          <div className="mt-2.5 flex gap-1.5">
+            {[1, 2, 3].map((step) => (
+              <div
+                key={step}
+                className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
+                  strengthScore >= step
+                    ? strengthScore === 3
+                      ? "bg-emerald-500"
+                      : strengthScore === 2
+                      ? "bg-amber-400"
+                      : "bg-red-400"
+                    : "bg-line"
+                }`}
+              />
+            ))}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px]">
+            {[
+              { ok: hasMinLen, label: "6+ characters" },
+              { ok: hasUpper, label: "Uppercase letter" },
+              { ok: hasLower, label: "Lowercase letter" },
+            ].map((req) => (
+              <span
+                key={req.label}
+                className={`inline-flex items-center gap-1 transition-colors ${
+                  req.ok ? "font-semibold text-success" : "text-ink-subtle"
+                }`}
+              >
+                {req.ok ? <CheckCircle2 size={12} /> : <Circle size={12} />}
+                {req.label}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <Button type="submit" size="lg" loading={loading} className="mt-2 w-full">
+          Create Account
+          <ArrowRight size={15} />
+        </Button>
+      </form>
+
+      <p className="mt-6 text-center text-xs text-ink-muted">
+        Already have an account?{" "}
+        <Link
+          href={redirectTarget ? `/login?redirect=${encodeURIComponent(redirectTarget)}` : "/login"}
+          className="font-semibold text-accent hover:underline"
+        >
+          Sign in here
+        </Link>
+      </p>
+    </AuthShell>
   );
 }
 

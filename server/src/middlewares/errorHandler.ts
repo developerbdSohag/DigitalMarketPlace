@@ -49,6 +49,19 @@ export function errorHandler(err: any, _req: Request, res: Response, _next: Next
     });
   }
 
+  if (
+    err?.name === "MongoServerSelectionError" ||
+    err?.name === "MongoNetworkError" ||
+    err?.name === "MongoParseError"
+  ) {
+    return res.status(503).json({
+      success: false,
+      message:
+        "Database temporarily unavailable. Please verify MONGODB_URI and MongoDB Atlas Network Access.",
+      code: "DB_CONNECTION_FAILED",
+    });
+  }
+
   console.error("[Server Error]", err);
   res.status(err?.statusCode || 500).json({
     success: false,

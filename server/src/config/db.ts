@@ -1,5 +1,6 @@
 import { MongoClient, Db, Collection } from "mongodb";
 import { env } from "./env.js";
+import { AppError } from "../utils/errors.js";
 import type {
   UserDoc,
   CategoryDoc,
@@ -18,21 +19,31 @@ export async function connectDB(): Promise<Db> {
   if (connectPromise) return connectPromise;
 
   if (!env.mongodbUri) {
-    throw new Error(
-      "MONGODB_URI environment variable is missing. Please configure it in .env."
+    throw new AppError(
+      "Database is not connected yet. Please add MONGODB_URI to the server environment variables in Vercel and redeploy.",
+      503,
+      "DB_NOT_CONFIGURED"
     );
   }
 
   connectPromise = (async () => {
-    const mongoClient = new MongoClient(env.mongodbUri, {
-      maxPoolSize: 10,
-      minPoolSize: 1,
-      serverSelectionTimeoutMS: 10000,
-    });
-    await mongoClient.connect();
-    client = mongoClient;
-    dbInstance = mongoClient.db(env.mongodbDbName);
-    return dbInstance;
+    try {
+      const mongoClient = new MongoClient(env.mongodbUri, {
+        maxPoolSize: 10,
+        minPoolSize: 1,
+        serverSelectionTimeoutMS: 10000,
+      });
+      await mongoClient.connect();
+      client = mongoClient;
+      dbInstance = mongoClient.db(env.mongodbDbName);
+      return dbInstance;
+    } catch (connErr: any) {
+      throw new AppError(
+        "Unable to connect to MongoDB. Please verify MONGODB_URI and allow 0.0.0.0/0 in MongoDB Atlas Network Access.",
+        503,
+        "DB_CONNECTION_FAILED"
+      );
+    }
   })();
 
   try {

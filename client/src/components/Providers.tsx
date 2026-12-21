@@ -11,13 +11,13 @@ function ThemedToaster() {
   const { theme } = useTheme();
   return (
     <Toaster
-      position="top-right"
+      position="bottom-right"
       richColors
       theme={theme}
       toastOptions={{
         style: {
           fontFamily: "var(--font-sans)",
-          borderRadius: "10px",
+          borderRadius: "12px",
         },
       }}
     />
