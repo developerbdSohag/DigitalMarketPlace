@@ -14,20 +14,21 @@ import type { Order } from "@/types";
 
 function PaymentSuccessContent() {
   const searchParams = useSearchParams();
+  const gateway = (searchParams.get("gateway") || "").toLowerCase();
   const sessionId = searchParams.get("session_id") || "";
   const orderId = searchParams.get("order_id") || "";
   const { loading: authLoading, isAuthenticated } = useAuth();
   const { clearCart } = useCart();
 
   const [status, setStatus] = useState<"verifying" | "paid" | "error">("verifying");
-  const [message, setMessage] = useState("Verifying your Stripe payment securely...");
+  const [message, setMessage] = useState("Verifying your payment securely...");
   const [order, setOrder] = useState<Order | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
-    if (!sessionId || !orderId) {
+    if (!orderId) {
       setStatus("error");
-      setMessage("Missing Stripe session or order reference.");
+      setMessage("Missing order reference.");
       return;
     }
     if (!isAuthenticated) {
@@ -37,13 +38,20 @@ function PaymentSuccessContent() {
     }
 
     let active = true;
-    apiRequest<{ success: boolean; status: string; message: string; data?: Order }>(
-      "/api/v1/payments/stripe/verify",
-      {
-        method: "POST",
-        body: JSON.stringify({ sessionId, orderId }),
-      }
-    )
+    const verifyPromise =
+      gateway === "sslcommerz" || !sessionId
+        ? apiRequest<{ success: boolean; status: string; message: string; data?: Order }>(
+            `/api/v1/payments/sslcommerz/verify?orderId=${encodeURIComponent(orderId)}`
+          )
+        : apiRequest<{ success: boolean; status: string; message: string; data?: Order }>(
+            "/api/v1/payments/stripe/verify",
+            {
+              method: "POST",
+              body: JSON.stringify({ sessionId, orderId }),
+            }
+          );
+
+    verifyPromise
       .then((res) => {
         if (!active) return;
         if (res.status === "paid" && res.data) {
@@ -65,7 +73,7 @@ function PaymentSuccessContent() {
     return () => {
       active = false;
     };
-  }, [authLoading, isAuthenticated, sessionId, orderId, clearCart]);
+  }, [authLoading, isAuthenticated, gateway, sessionId, orderId, clearCart]);
 
   return (
     <PublicShell>
@@ -97,6 +105,12 @@ function PaymentSuccessContent() {
                     Order ID: <strong className="font-mono text-ink">{order.orderId}</strong>
                   </span>
                   <span className="text-ink-muted">
+                    Gateway:{" "}
+                    <strong className="font-mono uppercase text-accent">
+                      {order.paymentGateway}
+                    </strong>
+                  </span>
+                  <span className="text-ink-muted">
                     Total Paid:{" "}
                     <strong className="font-mono text-success">
                       {formatCurrency(order.finalAmount)}
@@ -122,13 +136,16 @@ function PaymentSuccessContent() {
                         type="button"
                         onClick={async () => {
                           try {
-                            await downloadProtectedProduct(item.productId, `${item.productName}.txt`);
+                            await downloadProtectedProduct(
+                              item.productId,
+                              `${item.productName}.txt`
+                            );
                             toast.success("Download started!");
                           } catch (err: any) {
                             toast.error(err.message || "Download failed.");
                           }
                         }}
-                        className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 text-xs font-semibold text-white hover:bg-accent"
+                        className="pm-neu-btn-active inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
                       >
                         <Download size={13} /> Download
                       </button>
@@ -140,13 +157,13 @@ function PaymentSuccessContent() {
               <div className="mt-7 flex flex-wrap justify-center gap-3">
                 <Link
                   href="/dashboard/buyer/purchases"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-ink px-5 text-xs font-semibold text-white hover:bg-accent"
+                  className="pm-neu-btn-active inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold"
                 >
                   View My Purchases <ArrowRight size={14} />
                 </Link>
                 <Link
                   href="/explore"
-                  className="inline-flex h-10 items-center rounded-xl border border-line-strong px-5 text-xs font-semibold text-ink hover:bg-surface-subtle"
+                  className="pm-neu-btn inline-flex h-10 items-center rounded-full px-5 text-xs font-semibold"
                 >
                   Continue Exploring
                 </Link>
@@ -166,13 +183,13 @@ function PaymentSuccessContent() {
               <div className="mt-7 flex justify-center gap-3">
                 <Link
                   href="/dashboard/buyer/purchases"
-                  className="inline-flex h-10 items-center rounded-xl bg-ink px-5 text-xs font-semibold text-white hover:bg-accent"
+                  className="pm-neu-btn-active inline-flex h-10 items-center rounded-full px-5 text-xs font-semibold"
                 >
                   My Purchases
                 </Link>
                 <Link
                   href="/login"
-                  className="inline-flex h-10 items-center rounded-xl border border-line-strong px-5 text-xs font-semibold text-ink hover:bg-surface-subtle"
+                  className="pm-neu-btn inline-flex h-10 items-center rounded-full px-5 text-xs font-semibold"
                 >
                   Sign In
                 </Link>

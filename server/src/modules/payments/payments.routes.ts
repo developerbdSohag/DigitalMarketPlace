@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import Stripe from "stripe";
+import crypto from "crypto";
 import { z } from "zod";
 import { collections } from "../../config/db.js";
 import { env } from "../../config/env.js";
@@ -29,30 +30,123 @@ function getStripe(): Stripe {
   return stripeClient;
 }
 
+function getSslCommerzBaseUrl(): string {
+  return env.sslcommerzIsLive
+    ? "https://securepay.sslcommerz.com"
+    : "https://sandbox.sslcommerz.com";
+}
+
+function isSslCommerzConfigured(): boolean {
+  return Boolean(env.sslcommerzStoreId && env.sslcommerzStorePasswd);
+}
+
 const createSessionSchema = z.object({
   productIds: z.array(z.string().min(4)).min(1).max(20),
   couponCode: z.string().max(24).optional(),
 });
 
-// Helper: finalize a verified paid order atomically (idempotent!)
-async function finalizePaidOrder(
+// Helper: build server-verified order items, subtotal, coupon discount, and finalAmount
+async function buildVerifiedOrder(
+  userId: string,
+  productIds: string[],
+  couponCode?: string
+) {
+  const uniqueIds = Array.from(new Set(productIds));
+  const oids = uniqueIds.map(toObjectId).filter(Boolean) as any[];
+  if (oids.length === 0) {
+    throw new AppError("No valid products selected for checkout.", 400);
+  }
+
+  const products = await collections
+    .products()
+    .find({ _id: { $in: oids }, status: "approved" })
+    .toArray();
+
+  if (products.length === 0) {
+    throw new AppError("Selected products are unavailable or not approved.", 400);
+  }
+
+  const ownProduct = products.find((p) => p.sellerId === userId);
+  if (ownProduct) {
+    throw new AppError(
+      `You cannot purchase your own product ("${ownProduct.name}").`,
+      400
+    );
+  }
+
+  const items: OrderItem[] = products.map((p) => {
+    const unitPrice =
+      typeof p.discountPrice === "number" && p.discountPrice > 0 && p.discountPrice < p.price
+        ? roundMoney(p.discountPrice)
+        : roundMoney(p.price);
+    const grossSale = unitPrice;
+    const platformCommission = roundMoney(grossSale * 0.1);
+    const sellerNetEarnings = roundMoney(grossSale - platformCommission);
+
+    return {
+      productId: p._id.toString(),
+      productName: p.name,
+      thumbnail: p.thumbnail,
+      category: p.categoryName || p.category,
+      fileType: p.fileType,
+      fileSize: p.fileSize,
+      sellerId: p.sellerId,
+      sellerName: p.sellerName,
+      quantity: 1,
+      unitPrice,
+      regularPrice: roundMoney(p.price),
+      grossSale,
+      platformCommission,
+      sellerNetEarnings,
+      downloadCount: 0,
+      lastDownloadedAt: null,
+    };
+  });
+
+  const subtotal = roundMoney(items.reduce((sum, i) => sum + i.grossSale, 0));
+  let discount = 0;
+  let appliedCoupon: string | null = null;
+
+  if (couponCode && couponCode.trim()) {
+    const normalized = couponCode.trim().toUpperCase();
+    const coupons = await getCouponsList();
+    const coupon = coupons.find((c) => c.code === normalized);
+    if (!coupon) throw new AppError("Invalid coupon code.", 400);
+    const check = calculateCouponDiscount(coupon, subtotal, userId);
+    if (!check.valid) throw new AppError(check.message || "Coupon not valid.", 400);
+    discount = check.discount;
+    appliedCoupon = coupon.code;
+  }
+
+  const finalAmount = roundMoney(Math.max(subtotal - discount, 0.5));
+  return { items, subtotal, discount, appliedCoupon, finalAmount };
+}
+
+// Helper: finalize a verified paid order atomically (shared & idempotent for both gateways!)
+async function finalizeOrderAtomic(
   orderId: string,
-  stripeSession: Stripe.Checkout.Session,
-  verifiedVia: string
+  txId: string,
+  validationDetails: {
+    mode?: string;
+    paymentStatus?: string;
+    currency?: string;
+    amountTotal?: number;
+    verifiedVia?: string;
+    valId?: string;
+    bankTranId?: string;
+    cardType?: string;
+  },
+  extraOrderFields: Record<string, any> = {},
+  extraPaymentFields: Record<string, any> = {}
 ) {
   const order = await collections.orders().findOne({ orderId });
   if (!order) throw new AppError("Order not found.", 404);
 
   if (order.paymentStatus === "paid") {
-    return order; // Already finalized — idempotent
+    return order;
   }
 
   const now = new Date();
-  const txId =
-    typeof stripeSession.payment_intent === "string"
-      ? stripeSession.payment_intent
-      : stripeSession.id;
-
   const updatedOrder = await collections.orders().findOneAndUpdate(
     { orderId, paymentStatus: { $ne: "paid" } },
     {
@@ -60,9 +154,9 @@ async function finalizePaidOrder(
         paymentStatus: "paid",
         orderStatus: "completed",
         transactionId: txId,
-        stripeSessionId: stripeSession.id,
         validationDate: now,
         updatedAt: now,
+        ...extraOrderFields,
       },
     },
     { returnDocument: "after" }
@@ -72,42 +166,30 @@ async function finalizePaidOrder(
     return await collections.orders().findOne({ orderId });
   }
 
-  // Record verified payment
   await collections.payments().updateOne(
     { orderId },
     {
       $set: {
         transactionId: txId,
-        stripeSessionId: stripeSession.id,
-        paymentIntentId:
-          typeof stripeSession.payment_intent === "string"
-            ? stripeSession.payment_intent
-            : undefined,
         status: "paid",
-        validationDetails: {
-          mode: stripeSession.mode,
-          paymentStatus: stripeSession.payment_status,
-          currency: stripeSession.currency?.toUpperCase() || "USD",
-          amountTotal: stripeSession.amount_total ? stripeSession.amount_total / 100 : order.finalAmount,
-          verifiedVia,
-        },
+        validationDetails,
         validationDate: now,
         updatedAt: now,
+        ...extraPaymentFields,
       },
     }
   );
 
-  // Increment totalSales on every purchased product
   for (const item of order.items) {
     const pOid = toObjectId(item.productId);
     if (pOid) {
-      await collections
-        .products()
-        .updateOne({ _id: pOid }, { $inc: { totalSales: item.quantity || 1 }, $set: { updatedAt: now } });
+      await collections.products().updateOne(
+        { _id: pOid },
+        { $inc: { totalSales: item.quantity || 1 }, $set: { updatedAt: now } }
+      );
     }
   }
 
-  // Mark coupon usage if applied
   if (order.couponCode) {
     await collections.categories().updateOne(
       { slug: "__system_coupons__", "coupons.code": order.couponCode },
@@ -122,86 +204,359 @@ async function finalizePaidOrder(
   return updatedOrder;
 }
 
+async function markOrderStatus(orderId: string, status: "failed" | "cancelled") {
+  if (!orderId) return;
+  const now = new Date();
+  await collections.orders().updateOne(
+    { orderId, paymentStatus: "pending" },
+    { $set: { paymentStatus: status, orderStatus: status, updatedAt: now } }
+  );
+  await collections.payments().updateOne(
+    { orderId, status: "pending" },
+    { $set: { status, updatedAt: now } }
+  );
+}
+
+// Public: Discover which payment gateways are configured on this server
+router.get("/gateways", (_req, res) => {
+  res.json({
+    success: true,
+    data: {
+      sslcommerz: isSslCommerzConfigured(),
+      sslcommerzMode: env.sslcommerzIsLive ? "live" : "sandbox",
+      sslcommerzCurrency: env.sslcommerzCurrency,
+      usdToBdtRate: env.usdToBdtRate,
+      stripe: Boolean(env.stripeSecretKey),
+    },
+  });
+});
+
+// ================= SSLCOMMERZ INTEGRATION =================
+
+// Helper: Validate SSLCommerz payment directly with SSLCommerz Validation API
+async function validateSslCommerzTransaction(valId: string) {
+  const endpoint =
+    `${getSslCommerzBaseUrl()}/validator/api/validationserverAPI.php` +
+    `?val_id=${encodeURIComponent(valId)}` +
+    `&store_id=${encodeURIComponent(env.sslcommerzStoreId)}` +
+    `&store_passwd=${encodeURIComponent(env.sslcommerzStorePasswd)}` +
+    `&v=1&format=json`;
+
+  const response = await fetch(endpoint, { method: "GET" });
+  if (!response.ok) {
+    throw new AppError("Failed to contact SSLCommerz validation server.", 502);
+  }
+  return (await response.json()) as Record<string, any>;
+}
+
+// Initiate SSLCommerz Payment Session (server calculates totals & calls SSLCommerz v4 API)
+router.post(
+  "/sslcommerz/init",
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    if (!isSslCommerzConfigured()) {
+      throw new AppError(
+        "SSLCommerz is not configured on the server yet. Please set SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASSWD in backend environment variables.",
+        503,
+        "SSLCOMMERZ_NOT_CONFIGURED"
+      );
+    }
+
+    const parsed = createSessionSchema.parse(req.body);
+    const { items, subtotal, discount, appliedCoupon, finalAmount } =
+      await buildVerifiedOrder(req.user!.id, parsed.productIds, parsed.couponCode);
+
+    const orderId = generateOrderId();
+    const tranId = `TX-${orderId}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
+    const now = new Date();
+
+    const currency = env.sslcommerzCurrency === "USD" ? "USD" : "BDT";
+    const gatewayAmount =
+      currency === "BDT"
+        ? Math.max(roundMoney(finalAmount * env.usdToBdtRate), 10)
+        : Math.max(finalAmount, 1);
+
+    const form = new URLSearchParams({
+      store_id: env.sslcommerzStoreId,
+      store_passwd: env.sslcommerzStorePasswd,
+      total_amount: gatewayAmount.toFixed(2),
+      currency,
+      tran_id: tranId,
+      success_url: `${env.betterAuthUrl}/api/v1/payments/sslcommerz/success?order_id=${encodeURIComponent(orderId)}`,
+      fail_url: `${env.betterAuthUrl}/api/v1/payments/sslcommerz/fail?order_id=${encodeURIComponent(orderId)}`,
+      cancel_url: `${env.betterAuthUrl}/api/v1/payments/sslcommerz/cancel?order_id=${encodeURIComponent(orderId)}`,
+      ipn_url: `${env.betterAuthUrl}/api/v1/payments/sslcommerz/ipn`,
+      shipping_method: "NO",
+      product_name: items
+        .map((i) => i.productName)
+        .join(", ")
+        .slice(0, 200),
+      product_category: "Digital Goods",
+      product_profile: "non-physical-goods",
+      cus_name: req.user!.name || "PixelMart Buyer",
+      cus_email: req.user!.email,
+      cus_add1: "Dhaka, Bangladesh",
+      cus_city: "Dhaka",
+      cus_state: "Dhaka",
+      cus_postcode: "1213",
+      cus_country: "Bangladesh",
+      cus_phone: "01700000000",
+      value_a: orderId,
+      value_b: req.user!.id,
+    });
+
+    const initResp = await fetch(`${getSslCommerzBaseUrl()}/gwprocess/v4/api.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    });
+
+    const initJson = (await initResp.json().catch(() => null)) as Record<string, any> | null;
+    if (!initResp.ok || !initJson?.GatewayPageURL || initJson?.status !== "SUCCESS") {
+      throw new AppError(
+        initJson?.failedreason || "Unable to initiate SSLCommerz payment session.",
+        502,
+        "SSLCOMMERZ_INIT_FAILED"
+      );
+    }
+
+    await collections.orders().insertOne({
+      orderId,
+      buyerId: req.user!.id,
+      buyerName: req.user!.name,
+      buyerEmail: req.user!.email,
+      items,
+      subtotal,
+      discount,
+      couponCode: appliedCoupon,
+      finalAmount,
+      currency: "USD",
+      paymentGateway: "sslcommerz",
+      paymentStatus: "pending",
+      orderStatus: "pending",
+      transactionId: tranId,
+      validationDate: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await collections.payments().insertOne({
+      transactionId: tranId,
+      orderId,
+      buyerId: req.user!.id,
+      buyerEmail: req.user!.email,
+      gateway: "sslcommerz",
+      amount: finalAmount,
+      currency: "USD",
+      status: "pending",
+      validationDetails: {
+        mode: env.sslcommerzIsLive ? "live" : "sandbox",
+        currency,
+        amountTotal: gatewayAmount,
+      },
+      validationDate: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        orderId,
+        tranId,
+        url: initJson.GatewayPageURL,
+        subtotal,
+        discount,
+        finalAmount,
+        gatewayAmount,
+        gatewayCurrency: currency,
+      },
+    });
+  })
+);
+
+// SSLCommerz Success Callback (validates directly with SSLCommerz server before marking PAID!)
+async function handleSslCommerzSuccess(req: Request, res: Response) {
+  const payload = { ...(req.query || {}), ...(req.body || {}) } as Record<string, any>;
+  const orderId = String(payload.value_a || payload.order_id || "");
+  const valId = String(payload.val_id || "");
+  const tranId = String(payload.tran_id || "");
+
+  if (!orderId || !valId || !isSslCommerzConfigured()) {
+    await markOrderStatus(orderId, "failed");
+    return res.redirect(
+      303,
+      `${env.clientUrl}/payment/failed?gateway=sslcommerz&order_id=${encodeURIComponent(orderId)}`
+    );
+  }
+
+  try {
+    const order = await collections.orders().findOne({ orderId });
+    if (!order) {
+      return res.redirect(303, `${env.clientUrl}/payment/failed?gateway=sslcommerz`);
+    }
+
+    const validation = await validateSslCommerzTransaction(valId);
+    const isValidStatus =
+      validation.status === "VALID" || validation.status === "VALIDATED";
+    const matchesTran = !tranId || validation.tran_id === tranId || validation.tran_id === order.transactionId;
+
+    if (!isValidStatus || !matchesTran) {
+      await markOrderStatus(orderId, "failed");
+      return res.redirect(
+        303,
+        `${env.clientUrl}/payment/failed?gateway=sslcommerz&order_id=${encodeURIComponent(orderId)}`
+      );
+    }
+
+    await finalizeOrderAtomic(orderId, validation.tran_id || tranId || valId, {
+      mode: env.sslcommerzIsLive ? "live" : "sandbox",
+      paymentStatus: validation.status,
+      currency: validation.currency || env.sslcommerzCurrency,
+      amountTotal: Number(validation.amount) || order.finalAmount,
+      verifiedVia: "sslcommerz_validation_api",
+      valId,
+      bankTranId: validation.bank_tran_id,
+      cardType: validation.card_type,
+    });
+
+    return res.redirect(
+      303,
+      `${env.clientUrl}/payment/success?gateway=sslcommerz&order_id=${encodeURIComponent(
+        orderId
+      )}&tran_id=${encodeURIComponent(validation.tran_id || tranId)}`
+    );
+  } catch (err) {
+    console.error("[SSLCommerz Success Validation Error]", err);
+    return res.redirect(
+      303,
+      `${env.clientUrl}/payment/failed?gateway=sslcommerz&order_id=${encodeURIComponent(orderId)}`
+    );
+  }
+}
+
+router.post("/sslcommerz/success", handleSslCommerzSuccess);
+router.get("/sslcommerz/success", handleSslCommerzSuccess);
+
+// SSLCommerz Fail Callback
+async function handleSslCommerzFail(req: Request, res: Response) {
+  const payload = { ...(req.query || {}), ...(req.body || {}) } as Record<string, any>;
+  const orderId = String(payload.value_a || payload.order_id || "");
+  await markOrderStatus(orderId, "failed");
+  return res.redirect(
+    303,
+    `${env.clientUrl}/payment/failed?gateway=sslcommerz&order_id=${encodeURIComponent(orderId)}`
+  );
+}
+
+router.post("/sslcommerz/fail", handleSslCommerzFail);
+router.get("/sslcommerz/fail", handleSslCommerzFail);
+
+// SSLCommerz Cancel Callback
+async function handleSslCommerzCancel(req: Request, res: Response) {
+  const payload = { ...(req.query || {}), ...(req.body || {}) } as Record<string, any>;
+  const orderId = String(payload.value_a || payload.order_id || "");
+  await markOrderStatus(orderId, "cancelled");
+  return res.redirect(
+    303,
+    `${env.clientUrl}/payment/cancelled?gateway=sslcommerz&order_id=${encodeURIComponent(orderId)}`
+  );
+}
+
+router.post("/sslcommerz/cancel", handleSslCommerzCancel);
+router.get("/sslcommerz/cancel", handleSslCommerzCancel);
+
+// SSLCommerz IPN (Server-to-Server notification)
+router.post(
+  "/sslcommerz/ipn",
+  asyncHandler(async (req, res) => {
+    const payload = (req.body || {}) as Record<string, any>;
+    const orderId = String(payload.value_a || "");
+    const valId = String(payload.val_id || "");
+    const status = String(payload.status || "").toUpperCase();
+
+    if (!orderId || !isSslCommerzConfigured()) {
+      return res.status(400).json({ received: false });
+    }
+
+    if (status === "FAILED") {
+      await markOrderStatus(orderId, "failed");
+      return res.json({ received: true });
+    }
+    if (status === "CANCELLED") {
+      await markOrderStatus(orderId, "cancelled");
+      return res.json({ received: true });
+    }
+
+    if (valId && (status === "VALID" || status === "VALIDATED")) {
+      const validation = await validateSslCommerzTransaction(valId);
+      if (validation.status === "VALID" || validation.status === "VALIDATED") {
+        await finalizeOrderAtomic(orderId, validation.tran_id || valId, {
+          mode: env.sslcommerzIsLive ? "live" : "sandbox",
+          paymentStatus: validation.status,
+          currency: validation.currency || env.sslcommerzCurrency,
+          amountTotal: Number(validation.amount) || 0,
+          verifiedVia: "sslcommerz_ipn",
+          valId,
+          bankTranId: validation.bank_tran_id,
+          cardType: validation.card_type,
+        });
+      }
+    }
+
+    res.json({ received: true });
+  })
+);
+
+// Authenticated client check for SSLCommerz order status on /payment/success
+router.get(
+  "/sslcommerz/verify",
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const orderId = String(req.query.orderId || "").trim();
+    if (!orderId) throw new AppError("Order ID is required.", 400);
+
+    const order = await collections.orders().findOne({ orderId });
+    if (!order) throw new AppError("Order not found.", 404);
+    if (order.buyerId !== req.user!.id && req.user!.role !== "admin") {
+      throw new AppError("Unauthorized to view this order.", 403);
+    }
+
+    if (order.paymentStatus === "paid") {
+      return res.json({
+        success: true,
+        status: "paid",
+        message: "SSLCommerz payment verified! Your digital assets are ready to download.",
+        data: order,
+      });
+    }
+
+    return res.json({
+      success: false,
+      status: order.paymentStatus,
+      message:
+        order.paymentStatus === "pending"
+          ? "Payment is awaiting verification from SSLCommerz."
+          : `Payment status: ${order.paymentStatus}.`,
+    });
+  })
+);
+
+// ================= STRIPE INTEGRATION =================
+
 // Create Stripe Checkout Session (backend calculates prices, discount, commission!)
 router.post(
   "/stripe/create-session",
   verifyToken,
   asyncHandler(async (req, res) => {
     const parsed = createSessionSchema.parse(req.body);
-    const uniqueIds = Array.from(new Set(parsed.productIds));
-    const oids = uniqueIds.map(toObjectId).filter(Boolean) as any[];
-    if (oids.length === 0) {
-      throw new AppError("No valid products selected for checkout.", 400);
-    }
+    const { items, subtotal, discount, appliedCoupon, finalAmount } =
+      await buildVerifiedOrder(req.user!.id, parsed.productIds, parsed.couponCode);
 
-    const products = await collections
-      .products()
-      .find({ _id: { $in: oids }, status: "approved" })
-      .toArray();
-
-    if (products.length === 0) {
-      throw new AppError("Selected products are unavailable or not approved.", 400);
-    }
-
-    // Prevent sellers from buying their own products
-    const ownProduct = products.find((p) => p.sellerId === req.user!.id);
-    if (ownProduct) {
-      throw new AppError(
-        `You cannot purchase your own product ("${ownProduct.name}").`,
-        400
-      );
-    }
-
-    const items: OrderItem[] = products.map((p) => {
-      const unitPrice =
-        typeof p.discountPrice === "number" && p.discountPrice > 0 && p.discountPrice < p.price
-          ? roundMoney(p.discountPrice)
-          : roundMoney(p.price);
-      const grossSale = unitPrice;
-      const platformCommission = roundMoney(grossSale * 0.1);
-      const sellerNetEarnings = roundMoney(grossSale - platformCommission);
-
-      return {
-        productId: p._id.toString(),
-        productName: p.name,
-        thumbnail: p.thumbnail,
-        category: p.categoryName || p.category,
-        fileType: p.fileType,
-        fileSize: p.fileSize,
-        sellerId: p.sellerId,
-        sellerName: p.sellerName,
-        quantity: 1,
-        unitPrice,
-        regularPrice: roundMoney(p.price),
-        grossSale,
-        platformCommission,
-        sellerNetEarnings,
-        downloadCount: 0,
-        lastDownloadedAt: null,
-      };
-    });
-
-    const subtotal = roundMoney(items.reduce((sum, i) => sum + i.grossSale, 0));
-    let discount = 0;
-    let appliedCoupon: string | null = null;
-
-    if (parsed.couponCode && parsed.couponCode.trim()) {
-      const normalized = parsed.couponCode.trim().toUpperCase();
-      const coupons = await getCouponsList();
-      const coupon = coupons.find((c) => c.code === normalized);
-      if (!coupon) throw new AppError("Invalid coupon code.", 400);
-      const check = calculateCouponDiscount(coupon, subtotal, req.user!.id);
-      if (!check.valid) throw new AppError(check.message || "Coupon not valid.", 400);
-      discount = check.discount;
-      appliedCoupon = coupon.code;
-    }
-
-    const finalAmount = roundMoney(Math.max(subtotal - discount, 0.5));
     const orderId = generateOrderId();
     const now = new Date();
     const stripe = getStripe();
 
-    // Calculate proportional discount multiplier so Stripe line_items match exact finalAmount
     const discountRatio = subtotal > 0 ? finalAmount / subtotal : 1;
     let allocatedCents = 0;
     const totalTargetCents = Math.round(finalAmount * 100);
@@ -234,8 +589,8 @@ router.post(
       mode: "payment",
       customer_email: req.user!.email,
       line_items: lineItems,
-      success_url: `${env.clientUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}&order_id=${encodeURIComponent(orderId)}`,
-      cancel_url: `${env.clientUrl}/payment/cancelled?order_id=${encodeURIComponent(orderId)}`,
+      success_url: `${env.clientUrl}/payment/success?gateway=stripe&session_id={CHECKOUT_SESSION_ID}&order_id=${encodeURIComponent(orderId)}`,
+      cancel_url: `${env.clientUrl}/payment/cancelled?gateway=stripe&order_id=${encodeURIComponent(orderId)}`,
       metadata: {
         orderId,
         buyerId: req.user!.id,
@@ -243,7 +598,6 @@ router.post(
       },
     });
 
-    // Save pending order & pending payment record
     await collections.orders().insertOne({
       orderId,
       buyerId: req.user!.id,
@@ -320,7 +674,25 @@ router.post(
     }
 
     if (session.payment_status === "paid") {
-      const finalized = await finalizePaidOrder(orderId, session, "stripe_session_retrieve");
+      const txId =
+        typeof session.payment_intent === "string" ? session.payment_intent : session.id;
+      const finalized = await finalizeOrderAtomic(
+        orderId,
+        txId,
+        {
+          mode: session.mode,
+          paymentStatus: session.payment_status,
+          currency: session.currency?.toUpperCase() || "USD",
+          amountTotal: session.amount_total ? session.amount_total / 100 : order.finalAmount,
+          verifiedVia: "stripe_session_retrieve",
+        },
+        { stripeSessionId: session.id },
+        {
+          stripeSessionId: session.id,
+          paymentIntentId:
+            typeof session.payment_intent === "string" ? session.payment_intent : undefined,
+        }
+      );
       return res.json({
         success: true,
         status: "paid",
@@ -330,14 +702,7 @@ router.post(
     }
 
     if (session.status === "expired") {
-      await collections.orders().updateOne(
-        { orderId, paymentStatus: "pending" },
-        { $set: { paymentStatus: "failed", orderStatus: "failed", updatedAt: new Date() } }
-      );
-      await collections.payments().updateOne(
-        { orderId, status: "pending" },
-        { $set: { status: "failed", updatedAt: new Date() } }
-      );
+      await markOrderStatus(orderId, "failed");
       return res.json({
         success: false,
         status: "failed",
@@ -361,14 +726,7 @@ router.post(
     const { orderId } = z.object({ orderId: z.string().min(4) }).parse(req.body);
     const order = await collections.orders().findOne({ orderId, buyerId: req.user!.id });
     if (order && order.paymentStatus === "pending") {
-      await collections.orders().updateOne(
-        { orderId },
-        { $set: { paymentStatus: "cancelled", orderStatus: "cancelled", updatedAt: new Date() } }
-      );
-      await collections.payments().updateOne(
-        { orderId },
-        { $set: { status: "cancelled", updatedAt: new Date() } }
-      );
+      await markOrderStatus(orderId, "cancelled");
     }
     res.json({ success: true, message: "Order marked as cancelled." });
   })
@@ -389,20 +747,31 @@ export async function handleStripeWebhook(req: Request, res: Response) {
       const session = event.data.object as Stripe.Checkout.Session;
       const orderId = session.metadata?.orderId;
       if (orderId && session.payment_status === "paid") {
-        await finalizePaidOrder(orderId, session, "stripe_webhook");
+        const txId =
+          typeof session.payment_intent === "string" ? session.payment_intent : session.id;
+        await finalizeOrderAtomic(
+          orderId,
+          txId,
+          {
+            mode: session.mode,
+            paymentStatus: session.payment_status,
+            currency: session.currency?.toUpperCase() || "USD",
+            amountTotal: session.amount_total ? session.amount_total / 100 : 0,
+            verifiedVia: "stripe_webhook",
+          },
+          { stripeSessionId: session.id },
+          {
+            stripeSessionId: session.id,
+            paymentIntentId:
+              typeof session.payment_intent === "string" ? session.payment_intent : undefined,
+          }
+        );
       }
     } else if (event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
       const orderId = session.metadata?.orderId;
       if (orderId) {
-        await collections.orders().updateOne(
-          { orderId, paymentStatus: "pending" },
-          { $set: { paymentStatus: "failed", orderStatus: "failed", updatedAt: new Date() } }
-        );
-        await collections.payments().updateOne(
-          { orderId, status: "pending" },
-          { $set: { status: "failed", updatedAt: new Date() } }
-        );
+        await markOrderStatus(orderId, "failed");
       }
     }
 

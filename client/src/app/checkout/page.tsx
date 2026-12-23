@@ -11,15 +11,26 @@ import {
   ShieldCheck,
   ArrowRight,
   CheckCircle2,
+  CreditCard,
+  Smartphone,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PublicShell } from "@/components/layout/PublicShell";
 import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { apiRequest } from "@/lib/api";
 import { formatCurrency, getEffectivePrice } from "@/lib/utils";
 import type { Product } from "@/types";
+
+interface GatewaysInfo {
+  sslcommerz: boolean;
+  sslcommerzMode: "sandbox" | "live";
+  sslcommerzCurrency: string;
+  usdToBdtRate: number;
+  stripe: boolean;
+}
 
 function CheckoutContent() {
   const router = useRouter();
@@ -27,6 +38,15 @@ function CheckoutContent() {
   const buyId = searchParams.get("buy");
   const { user, loading: authLoading, isAuthenticated } = useAuth();
   const { items, subtotal, removeItem, addItem } = useCart();
+
+  const [gateway, setGateway] = useState<"sslcommerz" | "stripe">("sslcommerz");
+  const [gatewaysInfo, setGatewaysInfo] = useState<GatewaysInfo>({
+    sslcommerz: false,
+    sslcommerzMode: "sandbox",
+    sslcommerzCurrency: "BDT",
+    usdToBdtRate: 120,
+    stripe: false,
+  });
 
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<{
@@ -36,6 +56,19 @@ function CheckoutContent() {
   } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
+
+  // Discover active payment gateways from backend
+  useEffect(() => {
+    apiRequest<{ data: GatewaysInfo }>("/api/v1/payments/gateways")
+      .then((res) => {
+        if (res.data) {
+          setGatewaysInfo(res.data);
+          if (res.data.sslcommerz) setGateway("sslcommerz");
+          else if (res.data.stripe) setGateway("stripe");
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // If redirected from Buy Now (?buy=<productId>), load that product into cart automatically
   useEffect(() => {
@@ -47,6 +80,7 @@ function CheckoutContent() {
 
   const discountAmount = appliedCoupon ? appliedCoupon.discount : 0;
   const finalAmount = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100);
+  const bdtAmount = Math.max(Math.round(finalAmount * gatewaysInfo.usdToBdtRate), 10);
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,9 +119,14 @@ function CheckoutContent() {
 
     setCheckingOut(true);
     try {
+      const endpoint =
+        gateway === "sslcommerz"
+          ? "/api/v1/payments/sslcommerz/init"
+          : "/api/v1/payments/stripe/create-session";
+
       const res = await apiRequest<{
-        data: { url: string; orderId: string; sessionId: string };
-      }>("/api/v1/payments/stripe/create-session", {
+        data: { url: string; orderId: string };
+      }>(endpoint, {
         method: "POST",
         body: JSON.stringify({
           productIds: items.map((i) => i.productId),
@@ -98,10 +137,10 @@ function CheckoutContent() {
       if (res.data?.url) {
         window.location.href = res.data.url;
       } else {
-        toast.error("Could not initialize Stripe checkout URL.");
+        toast.error("Could not initialize payment gateway URL.");
       }
     } catch (err: any) {
-      toast.error(err.message || "Unable to initiate Stripe checkout.");
+      toast.error(err.message || "Unable to initiate payment.");
     } finally {
       setCheckingOut(false);
     }
@@ -112,7 +151,9 @@ function CheckoutContent() {
       <section className="pm-container py-12">
         <div className="mb-8">
           <p className="text-xs font-semibold uppercase tracking-widest text-accent">Checkout</p>
-          <h1 className="font-heading mt-1.5 text-3xl font-bold text-ink">Your Cart & Order Summary</h1>
+          <h1 className="font-heading mt-1.5 text-3xl font-bold text-ink">
+            Your Cart & Order Summary
+          </h1>
         </div>
 
         {items.length === 0 ? (
@@ -125,7 +166,7 @@ function CheckoutContent() {
             </p>
             <Link
               href="/explore"
-              className="mt-6 inline-flex h-10 items-center gap-2 rounded-xl bg-ink px-5 text-xs font-semibold text-white hover:bg-accent"
+              className="pm-neu-btn-active mt-6 inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold"
             >
               Explore Products <ArrowRight size={14} />
             </Link>
@@ -161,7 +202,8 @@ function CheckoutContent() {
                         </h3>
                       </Link>
                       <p className="mt-1 text-xs text-ink-muted">
-                        by {item.sellerName} · <span className="font-mono">{item.fileType}</span> ({item.fileSize})
+                        by {item.sellerName} · <span className="font-mono">{item.fileType}</span> (
+                        {item.fileSize})
                       </p>
                     </div>
                     <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
@@ -189,6 +231,60 @@ function CheckoutContent() {
                   </div>
                 );
               })}
+
+              {/* Payment Gateway Selector */}
+              <div className="rounded-2xl border border-line bg-surface p-5">
+                <h2 className="font-heading mb-3.5 text-sm font-bold text-ink">
+                  Select Payment Method
+                </h2>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setGateway("sslcommerz")}
+                    className={`flex cursor-pointer flex-col items-start rounded-2xl border-2 p-4 text-left transition-all ${
+                      gateway === "sslcommerz"
+                        ? "border-accent bg-accent-soft/60 shadow-xs"
+                        : "border-line bg-canvas hover:border-line-strong"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 font-heading text-sm font-bold text-ink">
+                        <Smartphone size={16} className="text-accent" />
+                        SSLCommerz
+                      </span>
+                      <Badge tone={gatewaysInfo.sslcommerz ? "success" : "warning"}>
+                        {gatewaysInfo.sslcommerz ? gatewaysInfo.sslcommerzMode : "pending key"}
+                      </Badge>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
+                      bKash, Nagad, Rocket, Visa, Mastercard & local banks.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setGateway("stripe")}
+                    className={`flex cursor-pointer flex-col items-start rounded-2xl border-2 p-4 text-left transition-all ${
+                      gateway === "stripe"
+                        ? "border-accent bg-accent-soft/60 shadow-xs"
+                        : "border-line bg-canvas hover:border-line-strong"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2 font-heading text-sm font-bold text-ink">
+                        <CreditCard size={16} className="text-violet-500" />
+                        Stripe
+                      </span>
+                      <Badge tone={gatewaysInfo.stripe ? "success" : "warning"}>
+                        {gatewaysInfo.stripe ? "ready" : "pending key"}
+                      </Badge>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
+                      International credit & debit cards in USD.
+                    </p>
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Summary */}
@@ -212,7 +308,7 @@ function CheckoutContent() {
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value)}
                         placeholder="e.g., WELCOME15"
-                        className="h-10 w-full rounded-xl border border-line-strong bg-canvas pr-3 pl-9 font-mono text-xs uppercase text-ink focus:border-accent focus:outline-none"
+                        className="h-10 w-full rounded-full border border-line-strong bg-canvas pr-3 pl-9 font-mono text-xs uppercase text-ink focus:border-accent focus:outline-none"
                       />
                     </div>
                     <Button
@@ -249,17 +345,24 @@ function CheckoutContent() {
                   </div>
                   <div className="flex justify-between border-t border-line pt-3 text-base font-bold text-ink">
                     <span>Final Amount</span>
-                    <span className="font-mono text-xl">{formatCurrency(finalAmount)}</span>
+                    <div className="text-right">
+                      <span className="font-mono text-xl">{formatCurrency(finalAmount)}</span>
+                      {gateway === "sslcommerz" && gatewaysInfo.sslcommerzCurrency === "BDT" && (
+                        <p className="font-mono text-[11px] font-medium text-ink-muted">
+                          ≈ ৳{bdtAmount.toLocaleString("en-US")} BDT
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 {!authLoading && !isAuthenticated ? (
                   <Link
                     href="/login?redirect=/checkout"
-                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-ink text-sm font-semibold text-white hover:bg-accent"
+                    className="pm-neu-btn-active inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold"
                   >
                     <Lock size={15} />
-                    Sign In to Pay with Stripe
+                    Sign In to Pay
                   </Link>
                 ) : (
                   <Button
@@ -270,15 +373,19 @@ function CheckoutContent() {
                     className="w-full"
                   >
                     <Lock size={15} />
-                    Pay {formatCurrency(finalAmount)} with Stripe
+                    {gateway === "sslcommerz"
+                      ? gatewaysInfo.sslcommerzCurrency === "BDT"
+                        ? `Pay ৳${bdtAmount.toLocaleString("en-US")} with SSLCommerz`
+                        : `Pay ${formatCurrency(finalAmount)} with SSLCommerz`
+                      : `Pay ${formatCurrency(finalAmount)} with Stripe`}
                   </Button>
                 )}
 
                 <div className="flex items-center gap-2 rounded-xl bg-canvas p-3 text-xs text-ink-muted">
                   <ShieldCheck size={16} className="shrink-0 text-success" />
                   <span>
-                    All totals and coupons are re-verified on our Express backend before charging
-                    via Stripe.
+                    All totals, coupons, and transaction validations are verified strictly by our
+                    Express backend.
                   </span>
                 </div>
 

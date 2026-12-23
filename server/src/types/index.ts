@@ -165,7 +165,7 @@ export interface OrderDoc {
   couponCode?: string | null;
   finalAmount: number;
   currency: string;
-  paymentGateway: "stripe";
+  paymentGateway: "stripe" | "sslcommerz";
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
   stripeSessionId?: string;
@@ -181,7 +181,7 @@ export interface PaymentDoc {
   orderId: string;
   buyerId: string;
   buyerEmail: string;
-  gateway: "stripe";
+  gateway: "stripe" | "sslcommerz";
   stripeSessionId?: string;
   paymentIntentId?: string;
   amount: number;
@@ -193,6 +193,9 @@ export interface PaymentDoc {
     currency?: string;
     amountTotal?: number;
     verifiedVia?: string;
+    valId?: string;
+    bankTranId?: string;
+    cardType?: string;
   };
   validationDate?: Date | null;
   createdAt: Date;
