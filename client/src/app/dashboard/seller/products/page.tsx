@@ -7,28 +7,37 @@ import { toast } from "sonner";
 import Swal from "sweetalert2";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { StatusBadge } from "@/components/ui/Badge";
+import { Pagination } from "@/components/ui/Pagination";
 import { apiRequest } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import type { Product } from "@/types";
+import type { PaginationMeta, Product } from "@/types";
 
 export default function SellerProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    total: 0,
+    page: 1,
+    pageSize: 6,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ data: Product[] }>(
-        `/api/v1/products/seller/my-products?status=${statusFilter}&limit=50`
+      const res = await apiRequest<{ data: Product[]; pagination?: PaginationMeta }>(
+        `/api/v1/products/seller/my-products?status=${statusFilter}&page=${page}&limit=6`
       );
       setProducts(res.data || []);
+      if (res.pagination) setPagination(res.pagination);
     } catch (err: any) {
       toast.error(err.message);
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, page]);
 
   useEffect(() => {
     loadProducts();
@@ -110,11 +119,12 @@ export default function SellerProductsPage() {
           <button
             key={st}
             type="button"
-            onClick={() => setStatusFilter(st)}
-            className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition-colors ${
-              statusFilter === st
-                ? "border-ink bg-ink text-white"
-                : "border-line bg-surface text-ink-muted hover:text-ink"
+            onClick={() => {
+              setStatusFilter(st);
+              setPage(1);
+            }}
+            className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-all ${
+              statusFilter === st ? "pm-neu-btn-active" : "pm-neu-btn"
             }`}
           >
             {st}
@@ -236,6 +246,13 @@ export default function SellerProductsPage() {
           </table>
         </div>
       </div>
+
+      <Pagination
+        className="mt-5"
+        pagination={pagination}
+        label="listings"
+        onPageChange={(nextPage) => setPage(nextPage)}
+      />
     </DashboardShell>
   );
 }

@@ -3,9 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --pm-canvas: #f1f4f9;
+  --pm-canvas: #f4f7fb;
   --pm-surface: #ffffff;
-  --pm-surface-subtle: #e8edf5;
+  --pm-surface-subtle: #eaf0f8;
   --pm-ink: #0f172a;
   --pm-ink-muted: #475569;
   --pm-ink-subtle: #64748b;

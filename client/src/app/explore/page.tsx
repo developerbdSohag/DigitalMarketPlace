@@ -5,10 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   SlidersHorizontal,
   Sparkles,
-  ChevronLeft,
-  ChevronRight,
   RotateCcw,
   SearchX,
+  X,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -16,6 +15,7 @@ import { CompareBar } from "@/components/layout/CompareBar";
 import { AiFinderDrawer } from "@/components/ai/AiFinderDrawer";
 import { SearchBar } from "@/components/search/SearchBar";
 import { ProductCard } from "@/components/ui/ProductCard";
+import { Pagination } from "@/components/ui/Pagination";
 import { ProductCardSkeleton } from "@/components/ui/Skeleton";
 import { apiRequest } from "@/lib/api";
 import {
@@ -43,7 +43,7 @@ function ExploreContent() {
   const [pagination, setPagination] = useState<PaginationMeta>({
     total: 0,
     page: 1,
-    pageSize: 9,
+    pageSize: 6,
     totalPages: 1,
   });
   const [categories, setCategories] = useState<Category[]>([]);
@@ -105,7 +105,7 @@ function ExploreContent() {
     if (fileType && fileType !== "all") params.set("fileType", fileType);
     if (sort) params.set("sort", sort);
     params.set("page", String(page));
-    params.set("limit", "9");
+    params.set("limit", "6");
 
     apiRequest<{ data: Product[]; pagination: PaginationMeta }>(
       `/api/v1/products?${params.toString()}`
@@ -127,7 +127,7 @@ function ExploreContent() {
           fileType,
           sort,
           page,
-          limit: 9,
+          limit: 6,
         });
         setIsPreviewMode(true);
         setProducts(preview.data);
@@ -279,8 +279,16 @@ function ExploreContent() {
 
       <main className="flex-1">
         {/* Top Banner */}
-        <section className="border-b border-line bg-surface">
-          <div className="pm-container py-10">
+        <section className="relative overflow-hidden border-b border-line bg-surface pm-grid-bg">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 right-10 h-64 w-64 rounded-full bg-sky-300/20 blur-3xl dark:bg-sky-500/12"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 left-0 h-56 w-56 rounded-full bg-violet-300/18 blur-3xl dark:bg-violet-600/12"
+          />
+          <div className="pm-container relative z-10 py-10">
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-widest text-accent">
@@ -380,6 +388,58 @@ function ExploreContent() {
                 )}
               </div>
 
+              {/* Active removable filter chips */}
+              {hasActiveFilters && (
+                <div className="mb-5 flex flex-wrap items-center gap-2">
+                  {q && (
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ q: null })}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
+                    >
+                      Search: {q} <X size={12} />
+                    </button>
+                  )}
+                  {category && category !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ category: null })}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-100 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300"
+                    >
+                      Category: {categories.find((c) => c.slug === category)?.name || category}{" "}
+                      <X size={12} />
+                    </button>
+                  )}
+                  {(minPrice || maxPrice) && (
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ minPrice: null, maxPrice: null })}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300"
+                    >
+                      Price: ${minPrice || "0"} – ${maxPrice || "Any"} <X size={12} />
+                    </button>
+                  )}
+                  {rating && (
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ rating: null })}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+                    >
+                      Rating: {rating}★+ <X size={12} />
+                    </button>
+                  )}
+                  {fileType && fileType !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ fileType: null })}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-300"
+                    >
+                      Format: {fileType} <X size={12} />
+                    </button>
+                  )}
+                </div>
+              )}
+
               {loading ? (
                 <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
                   {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -426,47 +486,12 @@ function ExploreContent() {
                   </div>
 
                   {/* Pagination */}
-                  {pagination.totalPages > 1 && (
-                    <div className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-5 py-3.5">
-                      <p className="text-xs text-ink-muted">
-                        Page <strong className="text-ink">{pagination.page}</strong> of{" "}
-                        <strong className="text-ink">{pagination.totalPages}</strong> (
-                        {pagination.pageSize} per page)
-                      </p>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={pagination.page <= 1}
-                          onClick={() => updateParams({ page: String(pagination.page - 1) }, false)}
-                          className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
-                        >
-                          <ChevronLeft size={14} /> Prev
-                        </button>
-                        {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
-                          <button
-                            key={p}
-                            type="button"
-                            onClick={() => updateParams({ page: String(p) }, false)}
-                            className={`h-9 w-9 cursor-pointer rounded-lg text-xs font-semibold transition-colors ${
-                              p === pagination.page
-                                ? "bg-ink text-white"
-                                : "border border-line text-ink-muted hover:bg-surface-subtle hover:text-ink"
-                            }`}
-                          >
-                            {p}
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          disabled={pagination.page >= pagination.totalPages}
-                          onClick={() => updateParams({ page: String(pagination.page + 1) }, false)}
-                          className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-45"
-                        >
-                          Next <ChevronRight size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <Pagination
+                    className="mt-10"
+                    pagination={pagination}
+                    label="approved assets"
+                    onPageChange={(nextPage) => updateParams({ page: String(nextPage) }, false)}
+                  />
                 </>
               )}
             </div>

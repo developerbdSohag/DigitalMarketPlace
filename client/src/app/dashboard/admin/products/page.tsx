@@ -2,36 +2,53 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { CheckCircle2, XCircle, Archive, Trash2, Eye } from "lucide-react";
+import { CheckCircle2, XCircle, Archive, Trash2, Eye, Search } from "lucide-react";
 import { toast } from "sonner";
 import Swal from "sweetalert2";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { StatusBadge } from "@/components/ui/Badge";
+import { Pagination } from "@/components/ui/Pagination";
 import { apiRequest } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import type { Product } from "@/types";
+import type { PaginationMeta, Product } from "@/types";
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    total: 0,
+    page: 1,
+    pageSize: 6,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiRequest<{ data: Product[] }>(
-        `/api/v1/products/admin/all?status=${statusFilter}&limit=50`
+      const params = new URLSearchParams({
+        status: statusFilter,
+        page: String(page),
+        limit: "6",
+      });
+      if (searchQuery.trim()) params.set("q", searchQuery.trim());
+      const res = await apiRequest<{ data: Product[]; pagination?: PaginationMeta }>(
+        `/api/v1/products/admin/all?${params.toString()}`
       );
       setProducts(res.data || []);
+      if (res.pagination) setPagination(res.pagination);
     } catch (err: any) {
       toast.error(err.message);
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, searchQuery, page]);
 
   useEffect(() => {
-    loadProducts();
+    const t = setTimeout(loadProducts, 180);
+    return () => clearTimeout(t);
   }, [loadProducts]);
 
   const updateStatus = async (p: Product, status: "approved" | "rejected" | "archived") => {
@@ -88,21 +105,39 @@ export default function AdminProductsPage() {
       title="Product Moderation"
       subtitle="Review, approve, reject with feedback, archive, or remove marketplace listings."
     >
-      <div className="mb-5 flex flex-wrap gap-2">
-        {["all", "pending", "approved", "rejected", "archived"].map((st) => (
-          <button
-            key={st}
-            type="button"
-            onClick={() => setStatusFilter(st)}
-            className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize ${
-              statusFilter === st
-                ? "border-ink bg-ink text-white"
-                : "border-line bg-surface text-ink-muted hover:text-ink"
-            }`}
-          >
-            {st}
-          </button>
-        ))}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {["all", "pending", "approved", "rejected", "archived"].map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
+              className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-all ${
+                statusFilter === st ? "pm-neu-btn-active" : "pm-neu-btn"
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+        <div className="relative w-full max-w-xs">
+          <Search
+            size={14}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-subtle"
+          />
+          <input
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search products or sellers..."
+            className="h-9 w-full rounded-full border border-line-strong bg-surface pr-3.5 pl-9 text-xs text-ink focus:border-accent focus:outline-none"
+          />
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -202,6 +237,13 @@ export default function AdminProductsPage() {
           </table>
         </div>
       </div>
+
+      <Pagination
+        className="mt-5"
+        pagination={pagination}
+        label="products"
+        onPageChange={(nextPage) => setPage(nextPage)}
+      />
     </DashboardShell>
   );
 }

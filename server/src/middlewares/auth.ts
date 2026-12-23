@@ -37,11 +37,13 @@ async function resolveUserFromDb(userId?: string, email?: string) {
   return doc;
 }
 
-async function tryVerifyJwt(token: string): Promise<{ id?: string; email?: string } | null> {
+async function tryVerifyJwt(
+  token: string
+): Promise<{ id?: string; email?: string; error?: "expired" | "invalid" } | null> {
   try {
     const jwksCollection = getDb().collection("jwks");
     const keys = await jwksCollection.find({}).toArray();
-    if (keys.length === 0) return null;
+    if (keys.length === 0) return { error: "invalid" };
 
     const jwks = {
       keys: keys.map((k: any) => {
@@ -64,12 +66,15 @@ async function tryVerifyJwt(token: string): Promise<{ id?: string; email?: strin
       id: (payload.id as string) || payload.sub,
       email: payload.email as string | undefined,
     };
-  } catch {
+  } catch (err: any) {
+    if (err?.code === "ERR_JWT_EXPIRED") {
+      return { error: "expired" };
+    }
     // Also retry without strict issuer/audience check in case preview URL differs from BETTER_AUTH_URL
     try {
       const jwksCollection = getDb().collection("jwks");
       const keys = await jwksCollection.find({}).toArray();
-      if (keys.length === 0) return null;
+      if (keys.length === 0) return { error: "invalid" };
       const jwks = {
         keys: keys.map((k: any) => {
           const parsed = typeof k.publicKey === "string" ? JSON.parse(k.publicKey) : k.publicKey;
@@ -82,25 +87,32 @@ async function tryVerifyJwt(token: string): Promise<{ id?: string; email?: strin
         id: (payload.id as string) || payload.sub,
         email: payload.email as string | undefined,
       };
-    } catch {
-      return null;
+    } catch (innerErr: any) {
+      return { error: innerErr?.code === "ERR_JWT_EXPIRED" ? "expired" : "invalid" };
     }
   }
 }
 
-async function extractAuthenticatedUser(req: Request): Promise<AuthUser | null> {
+async function extractAuthenticatedUser(
+  req: Request
+): Promise<{ user: AuthUser | null; tokenError?: "missing" | "expired" | "invalid" }> {
   const authHeader = req.headers.authorization;
   let candidateId: string | undefined;
   let candidateEmail: string | undefined;
+  let sawBearerToken = false;
+  let jwtFailure: "expired" | "invalid" | undefined;
 
   // 1. Try JWT verification if Authorization: Bearer <token> is provided
   if (authHeader && authHeader.startsWith("Bearer ")) {
+    sawBearerToken = true;
     const token = authHeader.slice(7).trim();
     if (token && token.split(".").length === 3) {
       const jwtPayload = await tryVerifyJwt(token);
       if (jwtPayload?.id || jwtPayload?.email) {
         candidateId = jwtPayload.id;
         candidateEmail = jwtPayload.email;
+      } else if (jwtPayload?.error) {
+        jwtFailure = jwtPayload.error;
       }
     }
   }
@@ -121,29 +133,46 @@ async function extractAuthenticatedUser(req: Request): Promise<AuthUser | null> 
     }
   }
 
-  if (!candidateId && !candidateEmail) return null;
+  if (!candidateId && !candidateEmail) {
+    return {
+      user: null,
+      tokenError: jwtFailure || (sawBearerToken ? "invalid" : "missing"),
+    };
+  }
 
   // 3. Always hydrate identity, role, and account status from MongoDB (never trust client claims)
   const dbUser = await resolveUserFromDb(candidateId, candidateEmail);
-  if (!dbUser) return null;
+  if (!dbUser) return { user: null, tokenError: "invalid" };
 
   return {
-    id: dbUser.id || dbUser._id.toString(),
-    email: dbUser.email,
-    name: dbUser.name,
-    image: dbUser.photoURL || dbUser.image || "",
-    role: (dbUser.role as UserRole) || "buyer",
-    status: dbUser.status === "blocked" ? "blocked" : "active",
-    sellerVerified: Boolean(
-      dbUser.sellerVerified || dbUser.sellerVerification?.status === "verified"
-    ),
+    user: {
+      id: dbUser.id || dbUser._id.toString(),
+      email: dbUser.email,
+      name: dbUser.name,
+      image: dbUser.photoURL || dbUser.image || "",
+      role: (dbUser.role as UserRole) || "buyer",
+      status: dbUser.status === "blocked" ? "blocked" : "active",
+      sellerVerified: Boolean(
+        dbUser.sellerVerified || dbUser.sellerVerification?.status === "verified"
+      ),
+    },
   };
 }
 
 export async function verifyToken(req: Request, _res: Response, next: NextFunction) {
   try {
-    const user = await extractAuthenticatedUser(req);
+    const { user, tokenError } = await extractAuthenticatedUser(req);
     if (!user) {
+      if (tokenError === "expired") {
+        return next(
+          new AppError("Your session token has expired. Please log in again.", 401, "TOKEN_EXPIRED")
+        );
+      }
+      if (tokenError === "invalid") {
+        return next(
+          new AppError("Invalid authentication token. Please sign in again.", 401, "INVALID_TOKEN")
+        );
+      }
       return next(
         new AppError("Authentication required. Please log in with a valid session.", 401, "UNAUTHORIZED")
       );
@@ -166,7 +195,7 @@ export async function verifyToken(req: Request, _res: Response, next: NextFuncti
 
 export async function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   try {
-    const user = await extractAuthenticatedUser(req);
+    const { user } = await extractAuthenticatedUser(req);
     if (user && user.status !== "blocked") {
       req.user = user;
     }

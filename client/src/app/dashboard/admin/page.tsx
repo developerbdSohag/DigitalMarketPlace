@@ -113,8 +113,8 @@ export default function AdminOverviewPage() {
         {/* Category Distribution */}
         <div className="rounded-2xl border border-line bg-surface p-6 lg:col-span-5">
           <h2 className="font-heading text-base font-bold text-ink">Category Distribution</h2>
-          <p className="mt-0.5 text-xs text-ink-muted">Products by marketplace category</p>
-          <div className="mt-5 h-72">
+          <p className="mt-0.5 text-xs text-ink-muted">Live MongoDB aggregation by category</p>
+          <div className="mt-4 h-52">
             {data?.categoryDistribution?.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -124,9 +124,9 @@ export default function AdminOverviewPage() {
                     nameKey="category"
                     cx="50%"
                     cy="50%"
-                    innerRadius={52}
-                    outerRadius={88}
-                    paddingAngle={2}
+                    innerRadius={48}
+                    outerRadius={80}
+                    paddingAngle={3}
                   >
                     {data.categoryDistribution.map((_: any, i: number) => (
                       <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
@@ -141,6 +141,22 @@ export default function AdminOverviewPage() {
               </div>
             )}
           </div>
+          {data?.categoryDistribution?.length > 0 && (
+            <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-line pt-3 text-[11px]">
+              {data.categoryDistribution.map((c: any, i: number) => (
+                <div key={c.category} className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }}
+                    />
+                    <span className="truncate text-ink-muted">{c.category}</span>
+                  </span>
+                  <span className="shrink-0 font-mono font-bold text-ink">{c.count}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* User Registrations */}

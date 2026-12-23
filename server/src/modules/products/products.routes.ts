@@ -215,22 +215,12 @@ router.get(
     const minP = minPrice !== undefined && minPrice !== "" ? Number(minPrice) : null;
     const maxP = maxPrice !== undefined && maxPrice !== "" ? Number(maxPrice) : null;
 
+    const priceMatch: Record<string, any> = {};
     if (minP !== null && !Number.isNaN(minP) && minP >= 0) {
-      match.$expr = {
-        $and: [
-          ...(match.$expr?.$and || []),
-          { $gte: [{ $ifNull: ["$discountPrice", "$price"] }, minP] },
-        ],
-      };
+      priceMatch.$gte = minP;
     }
-
     if (maxP !== null && !Number.isNaN(maxP) && maxP >= 0) {
-      match.$expr = {
-        $and: [
-          ...(match.$expr?.$and || []),
-          { $lte: [{ $ifNull: ["$discountPrice", "$price"] }, maxP] },
-        ],
-      };
+      priceMatch.$lte = maxP;
     }
 
     const minRating = rating !== undefined && rating !== "" ? Number(rating) : null;
@@ -284,6 +274,9 @@ router.get(
           },
         },
       },
+      ...(Object.keys(priceMatch).length > 0
+        ? [{ $match: { effectivePrice: priceMatch } }]
+        : []),
       {
         $facet: {
           items: [
