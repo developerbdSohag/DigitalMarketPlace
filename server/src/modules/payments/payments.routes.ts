@@ -201,6 +201,13 @@ async function finalizeOrderAtomic(
     );
   }
 
+  // Clear the buyer's saved cart atomically after verified payment
+  const buyerOid = toObjectId(order.buyerId);
+  await collections.users().updateOne(
+    buyerOid ? { $or: [{ _id: buyerOid }, { id: order.buyerId as any }] } : ({ id: order.buyerId } as any),
+    { $set: { cart: [], updatedAt: now } }
+  );
+
   return updatedOrder;
 }
 

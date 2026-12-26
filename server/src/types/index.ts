@@ -49,6 +49,7 @@ export interface UserDoc {
   sellerVerification?: SellerVerification | null;
   sellerVerified?: boolean;
   wishlist?: string[];
+  cart?: string[];
   createdAt: Date;
   updatedAt: Date;
 }

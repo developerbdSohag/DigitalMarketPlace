@@ -604,4 +604,165 @@ router.patch(
   })
 );
 
+// ================= PRIVATE PER-USER CART (EMBEDDED ON USER DOC) =================
+
+async function hydrateCartProducts(productIds: string[]) {
+  const uniqueIds = Array.from(new Set((productIds || []).filter(Boolean)));
+  const oids = uniqueIds.map(toObjectId).filter(Boolean) as any[];
+  if (oids.length === 0) return [];
+
+  const products = await collections
+    .products()
+    .find(
+      { _id: { $in: oids }, status: "approved" },
+      { projection: { storageKey: 0, "fileMeta.contentBase64": 0 } }
+    )
+    .toArray();
+
+  const byId = new Map(products.map((p) => [p._id.toString(), p]));
+  return uniqueIds
+    .map((id) => byId.get(id))
+    .filter(Boolean)
+    .map((p: any) => ({
+      productId: p._id.toString(),
+      name: p.name,
+      slug: p.slug,
+      thumbnail: p.thumbnail,
+      category: p.categoryName || p.category,
+      fileType: p.fileType,
+      fileSize: p.fileSize,
+      sellerId: p.sellerId,
+      sellerName: p.sellerName,
+      price: p.price,
+      discountPrice: p.discountPrice ?? null,
+    }));
+}
+
+// Authenticated user: Get own private cart from MongoDB
+router.get(
+  "/me/cart",
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const user = await collections.users().findOne(buildUserQuery(req.user!.id), {
+      projection: { cart: 1 },
+    });
+    const items = await hydrateCartProducts(Array.isArray(user?.cart) ? user!.cart : []);
+    res.json({ success: true, data: items });
+  })
+);
+
+// Authenticated user: Replace own private cart (approved product IDs only)
+router.put(
+  "/me/cart",
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const { productIds } = z
+      .object({ productIds: z.array(z.string().min(4)).max(30) })
+      .parse(req.body);
+
+    const uniqueIds = Array.from(new Set(productIds));
+    const oids = uniqueIds.map(toObjectId).filter(Boolean) as any[];
+    const approved = oids.length
+      ? await collections
+          .products()
+          .find({ _id: { $in: oids }, status: "approved" }, { projection: { _id: 1 } })
+          .toArray()
+      : [];
+    const validIds = approved.map((p) => p._id.toString());
+
+    await collections
+      .users()
+      .updateOne(buildUserQuery(req.user!.id), {
+        $set: { cart: validIds, updatedAt: new Date() },
+      });
+
+    const items = await hydrateCartProducts(validIds);
+    res.json({ success: true, data: items });
+  })
+);
+
+// Authenticated user: Clear own private cart
+router.delete(
+  "/me/cart",
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    await collections
+      .users()
+      .updateOne(buildUserQuery(req.user!.id), {
+        $set: { cart: [], updatedAt: new Date() },
+      });
+    res.json({ success: true, message: "Cart cleared.", data: [] });
+  })
+);
+
+// Admin: View all users who currently have items saved in their private carts
+router.get(
+  "/admin/carts",
+  verifyToken,
+  verifyAdmin,
+  asyncHandler(async (_req, res) => {
+    const usersWithCarts = await collections
+      .users()
+      .find(
+        { "cart.0": { $exists: true } },
+        { projection: { name: 1, email: 1, role: 1, status: 1, image: 1, photoURL: 1, cart: 1, updatedAt: 1 } }
+      )
+      .sort({ updatedAt: -1 })
+      .toArray();
+
+    const results = await Promise.all(
+      usersWithCarts.map(async (u: any) => {
+        const items = await hydrateCartProducts(u.cart || []);
+        const subtotal =
+          Math.round(
+            items.reduce(
+              (sum, i) =>
+                sum +
+                (typeof i.discountPrice === "number" &&
+                i.discountPrice > 0 &&
+                i.discountPrice < i.price
+                  ? i.discountPrice
+                  : i.price),
+              0
+            ) * 100
+          ) / 100;
+
+        return {
+          userId: u.id || u._id.toString(),
+          name: u.name,
+          email: u.email,
+          role: u.role || "buyer",
+          status: u.status || "active",
+          image: u.photoURL || u.image || "",
+          itemCount: items.length,
+          subtotal,
+          items,
+          updatedAt: u.updatedAt,
+        };
+      })
+    );
+
+    res.json({
+      success: true,
+      data: results.filter((r) => r.itemCount > 0),
+    });
+  })
+);
+
+// Admin: Clear a specific user's saved cart
+router.delete(
+  "/admin/:id/cart",
+  verifyToken,
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const result = await collections
+      .users()
+      .updateOne(buildUserQuery(req.params.id), {
+        $set: { cart: [], updatedAt: new Date() },
+      });
+    if (result.matchedCount === 0) throw new AppError("User not found.", 404);
+    res.json({ success: true, message: "User cart cleared by Admin." });
+  })
+);
+
 export default router;

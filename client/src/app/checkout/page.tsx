@@ -156,7 +156,36 @@ function CheckoutContent() {
           </h1>
         </div>
 
-        {items.length === 0 ? (
+        {authLoading ? (
+          <div className="rounded-2xl border border-line bg-surface px-6 py-18 text-center text-sm text-ink-muted">
+            Loading your private cart...
+          </div>
+        ) : !isAuthenticated ? (
+          <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-18 text-center">
+            <Lock size={30} className="mx-auto text-accent" />
+            <h2 className="font-heading mt-4 text-lg font-bold text-ink">
+              Sign in to view your private cart
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
+              Saved carts are strictly private to each account. Log in to access your selected
+              digital assets and complete checkout.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/login?redirect=/checkout"
+                className="pm-neu-btn-active inline-flex h-10 items-center gap-2 rounded-full px-5 text-xs font-semibold"
+              >
+                Sign In <ArrowRight size={14} />
+              </Link>
+              <Link
+                href="/explore"
+                className="pm-neu-btn inline-flex h-10 items-center rounded-full px-5 text-xs font-semibold"
+              >
+                Explore Products
+              </Link>
+            </div>
+          </div>
+        ) : items.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-6 py-18 text-center">
             <ShoppingBag size={30} className="mx-auto text-ink-subtle" />
             <h2 className="font-heading mt-4 text-lg font-bold text-ink">Your cart is empty</h2>

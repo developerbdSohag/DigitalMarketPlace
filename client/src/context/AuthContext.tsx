@@ -81,6 +81,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ignore network error on signout
     } finally {
       setStoredToken(null);
+      try {
+        window.localStorage.removeItem("pm_cart_items");
+      } catch {
+        // ignore storage errors
+      }
       setUser(null);
       toast.success("Signed out successfully.");
     }

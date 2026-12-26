@@ -23,6 +23,7 @@ import {
   Tag,
   ShieldCheck,
   Loader2,
+  ShoppingCart,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { Badge } from "@/components/ui/Badge";
@@ -60,6 +61,7 @@ const ROLE_NAV: Record<UserRole, NavItem[]> = {
     { href: "/dashboard/admin/sellers", label: "Seller Applications", icon: Store },
     { href: "/dashboard/admin/products", label: "Products", icon: Package },
     { href: "/dashboard/admin/orders", label: "Orders", icon: ShoppingBag },
+    { href: "/dashboard/admin/carts", label: "Saved Carts", icon: ShoppingCart },
     { href: "/dashboard/admin/payments", label: "Payments", icon: CreditCard },
     { href: "/dashboard/admin/reviews", label: "Reviews", icon: MessageSquare },
     { href: "/dashboard/admin/coupons", label: "Coupons", icon: Tag },
