@@ -183,7 +183,7 @@ function LoginForm() {
             nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
               ? nextPath
               : getDashboardPath(profile.role);
-          router.push(destination);
+          window.location.assign(destination);
         } catch (err: any) {
           const msg = err?.message || "Could not finalize Google sign-in.";
           setFormError(msg);

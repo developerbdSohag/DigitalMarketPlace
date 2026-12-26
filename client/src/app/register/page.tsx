@@ -81,7 +81,7 @@ function RegisterForm() {
             nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
               ? nextPath
               : getDashboardPath(profile.role);
-          router.push(destination);
+          window.location.assign(destination);
         } catch (err: any) {
           const msg = err?.message || "Google registration could not be completed.";
           setFormError(msg);

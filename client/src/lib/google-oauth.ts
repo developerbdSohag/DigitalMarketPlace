@@ -24,10 +24,20 @@ export function mapOAuthError(code?: string | null): string {
   return ERROR_MESSAGES[code] || "Google sign-in failed. Please try again.";
 }
 
+function generateTicket(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random()
+    .toString(36)
+    .slice(2)}`;
+}
+
 /**
  * Opens Google's native "Choose an account" flow in a sleek centered popup window.
- * Listens across window.postMessage, BroadcastChannel, and localStorage storage events
- * so Google's Cross-Origin-Opener-Policy (which clears window.opener) can never break handoff.
+ * Uses a single-use MongoDB-backed OAuth ticket polled over HTTPS (plus postMessage,
+ * BroadcastChannel, and localStorage as fast-path hints) so Google's COOP headers
+ * and browser cookie partitioning can NEVER stop the user from entering the site.
  */
 export function startGoogleAuthPopup({
   redirectTarget,
@@ -40,16 +50,17 @@ export function startGoogleAuthPopup({
     redirectTarget && redirectTarget.startsWith("/") && !redirectTarget.startsWith("//")
       ? redirectTarget
       : "";
+  const ticket = generateTicket();
 
   const params = new URLSearchParams({
     clientOrigin,
     mode: "popup",
+    ticket,
   });
   if (safeNext) params.set("next", safeNext);
 
   const startUrl = `${API_BASE_URL}/api/v1/auth/google-start?${params.toString()}`;
 
-  // Clear any stale storage event before starting
   try {
     window.localStorage.removeItem(OAUTH_STORAGE_KEY);
   } catch {
@@ -70,7 +81,7 @@ export function startGoogleAuthPopup({
 
   const popup = window.open("about:blank", "pixelmart_google_auth", features);
 
-  // If browser blocked popups, fall back smoothly to same-tab OAuth
+  // If browser blocked popups, fall back cleanly to same-tab OAuth
   if (!popup || popup.closed || typeof popup.closed === "undefined") {
     const tabParams = new URLSearchParams({ clientOrigin });
     if (safeNext) tabParams.set("next", safeNext);
@@ -78,7 +89,7 @@ export function startGoogleAuthPopup({
     return () => {};
   }
 
-  // Paint instant dark splash while redirecting to Google
+  // Paint instant dark splash while connecting to Google
   try {
     popup.document.write(
       `<!doctype html><html><head><title>Sign in with Google · PixelMart</title><meta name="viewport" content="width=device-width,initial-scale=1"/></head>` +
@@ -95,6 +106,9 @@ export function startGoogleAuthPopup({
   }
 
   let finished = false;
+  let polling = false;
+  let closeChecksAfterClosed = 0;
+  let pollTimer: number | null = null;
   let closeTimer: number | null = null;
   let channel: BroadcastChannel | null = null;
 
@@ -108,6 +122,10 @@ export function startGoogleAuthPopup({
         // ignore
       }
       channel = null;
+    }
+    if (pollTimer !== null) {
+      window.clearInterval(pollTimer);
+      pollTimer = null;
     }
     if (closeTimer !== null) {
       window.clearInterval(closeTimer);
@@ -125,6 +143,11 @@ export function startGoogleAuthPopup({
       } catch {
         // ignore
       }
+      try {
+        if (!popup.closed) popup.close();
+      } catch {
+        // ignore
+      }
       Promise.resolve(onSuccess(String(payload.token), String(payload.next || "")));
     } else if (payload.type === "PIXELMART_OAUTH_ERROR") {
       finished = true;
@@ -134,7 +157,40 @@ export function startGoogleAuthPopup({
       } catch {
         // ignore
       }
+      try {
+        if (!popup.closed) popup.close();
+      } catch {
+        // ignore
+      }
       onError(mapOAuthError(payload.error));
+    }
+  };
+
+  const pollTicket = async () => {
+    if (finished || polling) return;
+    polling = true;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/oauth-ticket/${encodeURIComponent(ticket)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.status === "ready" && data?.token) {
+        deliver({
+          type: "PIXELMART_OAUTH_SUCCESS",
+          token: data.token,
+          next: data.next || "",
+        });
+      } else if (data?.status === "error" && data?.error) {
+        deliver({
+          type: "PIXELMART_OAUTH_ERROR",
+          error: data.error,
+        });
+      }
+    } catch {
+      // transient network glitch; retry on next tick
+    } finally {
+      polling = false;
     }
   };
 
@@ -164,18 +220,22 @@ export function startGoogleAuthPopup({
     }
   }
 
+  // Primary bulletproof channel: poll server-side single-use ticket every 900ms
+  pollTimer = window.setInterval(pollTicket, 900);
+
   closeTimer = window.setInterval(() => {
-    if (popup.closed && !finished) {
-      // Small grace delay in case a storage/broadcast event arrived right as popup closed
-      window.setTimeout(() => {
-        if (!finished) {
-          finished = true;
-          cleanup();
-          onClose?.();
-        }
-      }, 250);
+    if (finished) return;
+    if (popup.closed) {
+      closeChecksAfterClosed += 1;
+      // Run a final ticket check before assuming the user cancelled
+      pollTicket();
+      if (closeChecksAfterClosed >= 4) {
+        finished = true;
+        cleanup();
+        onClose?.();
+      }
     }
-  }, 350);
+  }, 500);
 
   popup.location.href = startUrl;
   try {
