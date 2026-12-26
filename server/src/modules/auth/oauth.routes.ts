@@ -232,9 +232,11 @@ router.get("/oauth-ticket/:ticket", async (req: Request, res: Response) => {
 
     const payload = JSON.parse(String(doc.value));
     if (payload.error) {
+      console.info("[oauth-ticket] consumed error:", payload.error);
       return res.json({ success: true, status: "error", error: payload.error });
     }
 
+    console.info("[oauth-ticket] consumed ok:", payload.email);
     return res.json({
       success: true,
       status: "ready",

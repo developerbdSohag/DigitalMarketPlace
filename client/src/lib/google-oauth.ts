@@ -107,10 +107,12 @@ export function startGoogleAuthPopup({
 
   let finished = false;
   let polling = false;
-  let closeChecksAfterClosed = 0;
+  let pollStartedAt = Date.now();
+  let closeNotified = false;
   let pollTimer: number | null = null;
   let closeTimer: number | null = null;
   let channel: BroadcastChannel | null = null;
+  const MAX_POLL_MS = 2 * 60 * 1000; // keep listening up to 2 minutes (ticket TTL)
 
   const cleanup = () => {
     window.removeEventListener("message", handleWindowMessage);
@@ -220,22 +222,35 @@ export function startGoogleAuthPopup({
     }
   }
 
-  // Primary bulletproof channel: poll server-side single-use ticket every 900ms
-  pollTimer = window.setInterval(pollTicket, 900);
+  // Primary bulletproof channel: poll server-side single-use ticket every 800ms.
+  // NEVER stop polling just because popup.closed turns true (COOP can report popup.closed=true
+  // while the user is still choosing their Google account!).
+  pollTimer = window.setInterval(() => {
+    if (Date.now() - pollStartedAt > MAX_POLL_MS) {
+      finished = true;
+      cleanup();
+      onClose?.();
+      return;
+    }
+    pollTicket();
+  }, 800);
 
   closeTimer = window.setInterval(() => {
-    if (finished) return;
-    if (popup.closed) {
-      closeChecksAfterClosed += 1;
-      // Run a final ticket check before assuming the user cancelled
-      pollTicket();
-      if (closeChecksAfterClosed >= 4) {
-        finished = true;
-        cleanup();
-        onClose?.();
+    if (finished || closeNotified) return;
+    try {
+      if (popup.closed) {
+        closeNotified = true;
+        // Perform an immediate poll in case auth just completed, then re-enable button
+        // WITHOUT cancelling pollTimer so late ticket delivery still signs the user in.
+        pollTicket();
+        window.setTimeout(() => {
+          if (!finished) onClose?.();
+        }, 1200);
       }
+    } catch {
+      // ignore cross-origin popup inspection errors
     }
-  }, 500);
+  }, 800);
 
   popup.location.href = startUrl;
   try {
