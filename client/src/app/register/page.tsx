@@ -9,8 +9,6 @@ import {
   Mail,
   Lock,
   User,
-  Image as ImageIcon,
-  Upload,
   CheckCircle2,
   Circle,
   ArrowRight,
@@ -24,7 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { API_BASE_URL, authClient, fetchJwtToken, setStoredToken } from "@/lib/auth-client";
 import { startGoogleAuthPopup } from "@/lib/google-oauth";
 import { useAuth } from "@/context/AuthContext";
-import { getDashboardPath, uploadImageToImgBB, validatePasswordStrength } from "@/lib/utils";
+import { getDashboardPath, validatePasswordStrength } from "@/lib/utils";
 
 function RegisterForm() {
   const router = useRouter();
@@ -34,10 +32,8 @@ function RegisterForm() {
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [photoURL, setPhotoURL] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -106,21 +102,6 @@ function RegisterForm() {
   const hasLower = /[a-z]/.test(password);
   const strengthScore = [hasMinLen, hasUpper, hasLower].filter(Boolean).length;
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingPhoto(true);
-    try {
-      const url = await uploadImageToImgBB(file);
-      setPhotoURL(url);
-      toast.success("Profile photo uploaded!");
-    } catch (err: any) {
-      toast.error(err.message || "Could not upload image. Paste a direct URL instead.");
-    } finally {
-      setUploadingPhoto(false);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -144,9 +125,7 @@ function RegisterForm() {
       return;
     }
 
-    const avatar =
-      photoURL.trim() ||
-      `https://ui-avatars.com/api/?name=${encodeURIComponent(name.trim())}&background=2563EB&color=fff`;
+    const avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(name.trim())}&background=2563EB&color=fff&size=256`;
 
     setLoading(true);
     try {
@@ -207,20 +186,11 @@ function RegisterForm() {
       headline="Start building with curated digital assets."
       subcopy="Create your account in seconds. Every member receives the Buyer role by default and can apply to sell anytime."
     >
-      <div className="mb-6 flex items-start justify-between gap-3">
-        <div>
-          <h2 className="font-heading text-2xl font-extrabold text-ink">Create your account</h2>
-          <p className="mt-1.5 text-sm text-ink-muted">
-            Join PixelMart as a Buyer. You can apply to sell later.
-          </p>
-        </div>
-        {photoURL.trim().startsWith("http") && (
-          <img
-            src={photoURL}
-            alt="Avatar preview"
-            className="h-11 w-11 shrink-0 rounded-full border-2 border-accent object-cover shadow-sm"
-          />
-        )}
+      <div className="mb-6">
+        <h2 className="font-heading text-2xl font-extrabold text-ink">Create your account</h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          Join PixelMart as a Buyer. Upload your photo anytime in Profile.
+        </p>
       </div>
 
       {dbReady === false && (
@@ -261,7 +231,7 @@ function RegisterForm() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Sohag Ahmed"
-              className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3.5 pl-10 text-sm text-ink transition-all focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/12"
+              className="h-11 w-full rounded-xl border border-line-strong bg-canvas/85 pr-3.5 pl-10 text-sm text-ink transition-all focus:border-sky-400 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-sky-400/15"
             />
           </div>
         </div>
@@ -280,41 +250,8 @@ function RegisterForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
-              className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3.5 pl-10 text-sm text-ink transition-all focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/12"
+              className="h-11 w-full rounded-xl border border-line-strong bg-canvas/85 pr-3.5 pl-10 text-sm text-ink transition-all focus:border-sky-400 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-sky-400/15"
             />
-          </div>
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-semibold text-ink">
-            Profile Photo{" "}
-            <span className="font-normal text-ink-subtle">(optional URL or ImgBB upload)</span>
-          </label>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <ImageIcon
-                size={16}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-subtle"
-              />
-              <input
-                type="url"
-                value={photoURL}
-                onChange={(e) => setPhotoURL(e.target.value)}
-                placeholder="https://..."
-                className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-3 pl-10 text-sm text-ink transition-all focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/12"
-              />
-            </div>
-            <label className="pm-neu-btn inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold">
-              <Upload size={14} />
-              <span>{uploadingPhoto ? "..." : "Upload"}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handlePhotoUpload}
-                disabled={uploadingPhoto}
-              />
-            </label>
           </div>
         </div>
 
@@ -332,7 +269,7 @@ function RegisterForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Create a strong password"
-              className="h-11 w-full rounded-xl border border-line-strong bg-canvas pr-10 pl-10 text-sm text-ink transition-all focus:border-accent focus:bg-surface focus:outline-none focus:ring-4 focus:ring-accent/12"
+              className="h-11 w-full rounded-xl border border-line-strong bg-canvas/85 pr-10 pl-10 text-sm text-ink transition-all focus:border-sky-400 focus:bg-surface focus:outline-none focus:ring-4 focus:ring-sky-400/15"
             />
             <button
               type="button"
@@ -439,7 +376,7 @@ export default function RegisterPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-ink-muted">
+        <div className="flex min-h-screen items-center justify-center bg-[#0b1120] text-sm text-slate-300">
           Loading registration...
         </div>
       }
