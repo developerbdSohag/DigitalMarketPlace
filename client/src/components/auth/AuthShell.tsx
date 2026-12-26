@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowLeft, ShieldCheck, Zap, Sparkles, Lock, Pause, Play } from "lucide-react";
+import { ArrowLeft, ShieldCheck, Zap, Sparkles, Lock } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
@@ -39,23 +39,31 @@ export function AuthShell({
   children,
 }: AuthShellProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [paused, setPaused] = useState(false);
 
-  const togglePlayback = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) {
-      v.play().catch(() => {});
-      setPaused(false);
-    } else {
-      v.pause();
-      setPaused(true);
-    }
-  };
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playbackRate = 1.0;
+
+    const tryPlay = () => {
+      const p = video.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {});
+      }
+    };
+
+    tryPlay();
+    video.addEventListener("canplay", tryPlay);
+    return () => {
+      video.removeEventListener("canplay", tryPlay);
+    };
+  }, []);
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#0b1120]">
-      {/* Full-bleed Ambient Background Video (Login & Register) */}
+      {/* Full-bleed GPU-accelerated seamless background video */}
       <video
         ref={videoRef}
         src="/videos/auth-bg.mp4"
@@ -64,23 +72,30 @@ export function AuthShell({
         muted
         playsInline
         preload="auto"
+        disablePictureInPicture
+        disableRemotePlayback
         aria-hidden="true"
+        style={{
+          transform: "translate3d(0, 0, 0)",
+          willChange: "transform",
+          backfaceVisibility: "hidden",
+        }}
         className="pointer-events-none fixed inset-0 h-full w-full object-cover"
       />
 
-      {/* Cinematic theme-aware scrim so the video shines through with razor-sharp contrast */}
+      {/* Lightweight cinematic scrim for high legibility without hurting video frame rate */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-gradient-to-br from-slate-950/65 via-slate-950/45 to-indigo-950/65 dark:from-slate-950/70 dark:via-slate-950/52 dark:to-indigo-950/72"
+        className="pointer-events-none fixed inset-0 bg-gradient-to-br from-slate-950/60 via-slate-950/42 to-indigo-950/62"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_18%_22%,rgba(56,189,248,0.18),transparent_45%),radial-gradient(circle_at_82%_78%,rgba(139,92,246,0.22),transparent_48%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_18%_22%,rgba(56,189,248,0.14),transparent_44%),radial-gradient(circle_at_82%_78%,rgba(139,92,246,0.18),transparent_48%)]"
       />
 
       {/* Foreground Content Grid */}
       <div className="relative z-10 flex min-h-screen flex-col">
-        {/* Clean Top Navigation Bar */}
+        {/* Clean Top Bar (no video pause/play button) */}
         <header className="flex items-center justify-between px-5 py-5 sm:px-8 lg:px-12">
           <div className="flex items-center gap-4">
             <Logo size="md" dark />
@@ -93,18 +108,7 @@ export function AuthShell({
             </Link>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={togglePlayback}
-              title={paused ? "Play background video" : "Pause background video"}
-              aria-label={paused ? "Play background video" : "Pause background video"}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-md transition-all hover:border-white/40 hover:bg-white/20"
-            >
-              {paused ? <Play size={14} /> : <Pause size={14} />}
-            </button>
-            <ThemeToggle />
-          </div>
+          <ThemeToggle />
         </header>
 
         {/* Main Split Layout */}
@@ -130,7 +134,7 @@ export function AuthShell({
                   return (
                     <div
                       key={item.title}
-                      className="flex items-start gap-3.5 rounded-2xl border border-white/15 bg-slate-950/38 p-4 shadow-lg backdrop-blur-md transition-colors hover:border-white/25 hover:bg-slate-950/50"
+                      className="flex items-start gap-3.5 rounded-2xl border border-white/15 bg-slate-950/40 p-4 shadow-lg backdrop-blur-md transition-colors hover:border-white/25 hover:bg-slate-950/52"
                     >
                       <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/35 to-violet-500/35 text-sky-200 ring-1 ring-white/15">
                         <Icon size={16} />
@@ -159,14 +163,14 @@ export function AuthShell({
           {/* Right Frosted Glass Auth Card */}
           <main className="flex flex-col items-center justify-center lg:col-span-6">
             <motion.div
-              initial={{ opacity: 0, y: 18, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full max-w-[460px] overflow-hidden rounded-3xl border border-white/25 bg-surface/88 shadow-[0_28px_70px_-20px_rgba(0,0,0,0.65)] backdrop-blur-2xl dark:border-white/15 dark:bg-[#0f172a]/76"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              className="w-full max-w-[460px] overflow-hidden rounded-3xl border border-white/25 bg-surface/90 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.62)] backdrop-blur-xl dark:border-white/15 dark:bg-[#0f172a]/80"
             >
               {/* Signature cobalt-to-violet accent rim */}
               <div className="h-1.5 w-full bg-gradient-to-r from-sky-400 via-blue-600 to-violet-600" />
-              <div className="p-7 sm:p-9">{children}</div>
+              <div className="p-7 sm:p-8">{children}</div>
             </motion.div>
 
             <Link

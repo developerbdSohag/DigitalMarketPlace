@@ -80,6 +80,7 @@ app.get("/api/health", (_req, res) => {
     status: "ok",
     environment: env.nodeEnv,
     dbConfigured: Boolean(env.mongodbUri),
+    googleAuthConfigured: Boolean(env.googleClientId && env.googleClientSecret),
     timestamp: new Date().toISOString(),
   });
 });
