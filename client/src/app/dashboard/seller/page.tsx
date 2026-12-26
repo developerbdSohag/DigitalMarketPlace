@@ -24,12 +24,14 @@ import {
 } from "recharts";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { StatCard } from "@/components/dashboard/StatCard";
+import { ChartTooltip, useChartTheme } from "@/components/dashboard/ChartTheme";
 import { apiRequest } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 
 export default function SellerOverviewPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const chart = useChartTheme();
 
   useEffect(() => {
     apiRequest<{ data: any }>("/api/v1/analytics/seller")
@@ -111,20 +113,78 @@ export default function SellerOverviewPage() {
 
       {/* Charts + Best Sellers */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-line bg-surface p-6 lg:col-span-7">
+        <div className="rounded-2xl border border-line bg-surface p-6 shadow-xs lg:col-span-7">
           <h2 className="font-heading text-base font-bold text-ink">Monthly Sales & Earnings</h2>
           <p className="mt-0.5 text-xs text-ink-muted">Gross sales vs. your 90% net earnings</p>
           <div className="mt-5 h-72 w-full">
             {data?.monthlyStats?.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.monthlyStats}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e0" />
-                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: "#52525b" }} />
-                  <YAxis tick={{ fontSize: 12, fill: "#52525b" }} />
-                  <Tooltip formatter={(val: any) => formatCurrency(Number(val))} />
-                  <Legend />
-                  <Bar dataKey="grossRevenue" name="Gross Sales" fill="#cbd5e1" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="netEarnings" name="Net Earnings (90%)" fill="#1D4ED8" radius={[6, 6, 0, 0]} />
+                <BarChart
+                  data={data.monthlyStats}
+                  margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+                  barGap={6}
+                >
+                  <defs>
+                    <linearGradient id="pmGrossBar" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={chart.grossTop} stopOpacity={0.95} />
+                      <stop offset="100%" stopColor={chart.grossBottom} stopOpacity={0.82} />
+                    </linearGradient>
+                    <linearGradient id="pmNetBar" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={chart.netTop} stopOpacity={0.95} />
+                      <stop offset="100%" stopColor={chart.netBottom} stopOpacity={0.82} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="4 4"
+                    vertical={false}
+                    stroke={chart.grid}
+                  />
+                  <XAxis
+                    dataKey="month"
+                    tick={{ fontSize: 12, fill: chart.tick }}
+                    axisLine={{ stroke: chart.axisLine }}
+                    tickLine={false}
+                    dy={6}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 12, fill: chart.tick }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={52}
+                    tickFormatter={(v) => `$${v}`}
+                  />
+                  <Tooltip
+                    cursor={{ fill: chart.cursorFill, radius: 8 }}
+                    content={
+                      <ChartTooltip valueFormatter={(val) => formatCurrency(val)} />
+                    }
+                  />
+                  <Legend
+                    iconType="circle"
+                    iconSize={8}
+                    formatter={(value) => (
+                      <span className="text-xs font-medium" style={{ color: chart.legendText }}>
+                        {value}
+                      </span>
+                    )}
+                    wrapperStyle={{ paddingTop: 10 }}
+                  />
+                  <Bar
+                    dataKey="grossRevenue"
+                    name="Gross Sales"
+                    fill="url(#pmGrossBar)"
+                    color={chart.grossTop}
+                    radius={[8, 8, 3, 3]}
+                    maxBarSize={38}
+                  />
+                  <Bar
+                    dataKey="netEarnings"
+                    name="Net Earnings (90%)"
+                    fill="url(#pmNetBar)"
+                    color={chart.netTop}
+                    radius={[8, 8, 3, 3]}
+                    maxBarSize={38}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -135,7 +195,7 @@ export default function SellerOverviewPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-line bg-surface p-6 lg:col-span-5">
+        <div className="rounded-2xl border border-line bg-surface p-6 shadow-xs lg:col-span-5">
           <h2 className="font-heading text-base font-bold text-ink">Best-Selling Products</h2>
           <p className="mt-0.5 text-xs text-ink-muted">Your highest performing assets</p>
           <div className="mt-4 space-y-3">

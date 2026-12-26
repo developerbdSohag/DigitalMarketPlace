@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { StatCard } from "@/components/dashboard/StatCard";
+import { ChartTooltip, useChartTheme } from "@/components/dashboard/ChartTheme";
 import { StatusBadge } from "@/components/ui/Badge";
 import { apiRequest, downloadProtectedProduct } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -22,6 +23,7 @@ import { toast } from "sonner";
 export default function BuyerOverviewPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const chart = useChartTheme();
 
   useEffect(() => {
     apiRequest<{ data: any }>("/api/v1/analytics/buyer")
@@ -85,23 +87,81 @@ export default function BuyerOverviewPage() {
 
       {/* Spending Chart + Recent Downloads */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-line bg-surface p-6 lg:col-span-7">
-          <h2 className="font-heading text-base font-bold text-ink">Monthly Spending</h2>
-          <p className="mt-0.5 text-xs text-ink-muted">Aggregated from your paid orders</p>
+        <div className="rounded-2xl border border-line bg-surface p-6 shadow-xs lg:col-span-7">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-base font-bold text-ink">Monthly Spending</h2>
+              <p className="mt-0.5 text-xs text-ink-muted">Aggregated from your paid orders</p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-2.5 py-1 text-[11px] font-semibold text-ink-muted">
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: chart.spending }}
+              />
+              Spent
+            </span>
+          </div>
           <div className="mt-5 h-64 w-full">
             {data?.monthlySpending?.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data.monthlySpending}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e0" />
-                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: "#52525b" }} />
-                  <YAxis tick={{ fontSize: 12, fill: "#52525b" }} />
-                  <Tooltip formatter={(val: any) => formatCurrency(Number(val))} />
+                <AreaChart
+                  data={data.monthlySpending}
+                  margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="pmSpendingFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={chart.spendingGradTop} />
+                      <stop offset="100%" stopColor={chart.spendingGradBottom} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="4 4"
+                    vertical={false}
+                    stroke={chart.grid}
+                  />
+                  <XAxis
+                    dataKey="month"
+                    tick={{ fontSize: 12, fill: chart.tick }}
+                    axisLine={{ stroke: chart.axisLine }}
+                    tickLine={false}
+                    dy={6}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 12, fill: chart.tick }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={52}
+                    tickFormatter={(v) => `$${v}`}
+                  />
+                  <Tooltip
+                    cursor={{
+                      stroke: chart.cursorStroke,
+                      strokeWidth: 1.5,
+                      strokeDasharray: "4 4",
+                    }}
+                    content={
+                      <ChartTooltip valueFormatter={(val) => formatCurrency(val)} />
+                    }
+                  />
                   <Area
                     type="monotone"
                     dataKey="spent"
-                    stroke="#1D4ED8"
-                    strokeWidth={2}
-                    fill="#EFF6FF"
+                    name="Spent"
+                    stroke={chart.spending}
+                    strokeWidth={2.6}
+                    fill="url(#pmSpendingFill)"
+                    dot={{
+                      r: 4,
+                      fill: chart.revenueDotFill,
+                      stroke: chart.spending,
+                      strokeWidth: 2.2,
+                    }}
+                    activeDot={{
+                      r: 6,
+                      fill: chart.spending,
+                      stroke: chart.revenueDotFill,
+                      strokeWidth: 2.5,
+                    }}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -113,7 +173,7 @@ export default function BuyerOverviewPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-line bg-surface p-6 lg:col-span-5">
+        <div className="rounded-2xl border border-line bg-surface p-6 shadow-xs lg:col-span-5">
           <h2 className="font-heading text-base font-bold text-ink">Recently Accessed Downloads</h2>
           <p className="mt-0.5 text-xs text-ink-muted">Jump back into your licensed files</p>
           <div className="mt-4 space-y-3">
