@@ -1,21 +1,46 @@
 import { Router } from "express";
 import { z } from "zod";
-import { collections } from "../../config/db.js";
+import { fromNodeHeaders } from "better-auth/node";
+import { collections, getDb } from "../../config/db.js";
+import { getAuth } from "../../config/auth.js";
 import { verifyToken, verifyAdmin, verifySellerOnly } from "../../middlewares/auth.js";
 import { AppError, asyncHandler } from "../../utils/errors.js";
 import { sanitizeUser, toObjectId } from "../../utils/helpers.js";
 
 const router = Router();
 
+const safePhotoSchema = z
+  .string()
+  .max(600_000, "Profile image is too large (max ~400 KB after compression).")
+  .refine(
+    (val) =>
+      val === "" ||
+      /^https?:\/\//i.test(val) ||
+      /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(val),
+    "Please upload a valid image file (PNG, JPG, WebP, or GIF)."
+  );
+
 const updateProfileSchema = z.object({
   name: z.string().min(2).max(80).optional(),
-  photoURL: z.string().url().optional().or(z.literal("")),
+  photoURL: safePhotoSchema.optional(),
   phone: z.string().max(30).optional(),
   bio: z.string().max(600).optional(),
   location: z.string().max(80).optional(),
   website: z.string().url().optional().or(z.literal("")),
   storeName: z.string().min(2).max(80).optional(),
   storeDescription: z.string().max(500).optional(),
+});
+
+const passwordStrengthSchema = z
+  .string()
+  .min(6, "Password must be at least 6 characters long.")
+  .max(128, "Password is too long.")
+  .refine((v) => /[A-Z]/.test(v), "Password must include at least one uppercase letter.")
+  .refine((v) => /[a-z]/.test(v), "Password must include at least one lowercase letter.");
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().optional(),
+  newPassword: passwordStrengthSchema,
 });
 
 const sellerApplicationSchema = z.object({
@@ -251,6 +276,98 @@ router.patch(
       success: true,
       message: "Profile updated successfully.",
       data: sanitizeUser(updated),
+    });
+  })
+);
+
+// Authenticated: Check which sign-in methods are attached (e.g. Google vs password)
+router.get(
+  "/me/auth-info",
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const accountsCol = getDb().collection("account");
+    const oid = toObjectId(req.user!.id);
+    const idCandidates: any[] = [req.user!.id];
+    if (oid) idCandidates.push(oid);
+
+    const accounts = await accountsCol
+      .find({ userId: { $in: idCandidates } }, { projection: { providerId: 1, password: 1 } })
+      .toArray();
+
+    const providers = Array.from(new Set(accounts.map((a: any) => String(a.providerId || ""))));
+    const hasPassword = accounts.some(
+      (a: any) => a.providerId === "credential" && Boolean(a.password)
+    );
+
+    res.json({
+      success: true,
+      data: { hasPassword, providers },
+    });
+  })
+);
+
+// Authenticated: Change existing password OR set an initial password for Google-only accounts
+router.post(
+  "/me/change-password",
+  verifyToken,
+  asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+    const accountsCol = getDb().collection("account");
+    const oid = toObjectId(req.user!.id);
+    const idCandidates: any[] = [req.user!.id];
+    if (oid) idCandidates.push(oid);
+
+    const credentialAccount = await accountsCol.findOne({
+      userId: { $in: idCandidates },
+      providerId: "credential",
+    });
+    const hasPassword = Boolean(credentialAccount?.password);
+
+    const auth = getAuth();
+    const headers = fromNodeHeaders(req.headers);
+
+    try {
+      if (hasPassword) {
+        if (!currentPassword) {
+          throw new AppError("Please enter your current password.", 400, "CURRENT_PASSWORD_REQUIRED");
+        }
+        if (currentPassword === newPassword) {
+          throw new AppError("New password must be different from your current password.", 400);
+        }
+        await auth.api.changePassword({
+          headers,
+          body: {
+            currentPassword,
+            newPassword,
+            revokeOtherSessions: false,
+          },
+        });
+      } else {
+        await auth.api.setPassword({
+          headers,
+          body: {
+            newPassword,
+          },
+        });
+      }
+    } catch (err: any) {
+      if (err instanceof AppError) throw err;
+      const msg = err?.body?.message || err?.message || "Could not update password.";
+      throw new AppError(
+        msg.toLowerCase().includes("invalid") || msg.toLowerCase().includes("incorrect")
+          ? "Current password is incorrect."
+          : msg,
+        400,
+        "PASSWORD_UPDATE_FAILED"
+      );
+    }
+
+    res.json({
+      success: true,
+      message: hasPassword
+        ? "Password changed successfully."
+        : "Password set successfully! You can now sign in with email & password or Google.",
+      data: { hasPassword: true },
     });
   })
 );
