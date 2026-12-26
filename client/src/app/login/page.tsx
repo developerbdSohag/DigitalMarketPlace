@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { API_BASE_URL, authClient, fetchJwtToken, setStoredToken } from "@/lib/auth-client";
+import { startGoogleAuthPopup } from "@/lib/google-oauth";
 import { useAuth } from "@/context/AuthContext";
 import { getDashboardPath } from "@/lib/utils";
 
@@ -157,7 +158,7 @@ function LoginForm() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = () => {
     setFormError(null);
     if (!googleReady) {
       const msg =
@@ -167,20 +168,39 @@ function LoginForm() {
       return;
     }
     setGoogleLoading(true);
-    try {
-      const callbackURL =
-        typeof window !== "undefined"
-          ? `${window.location.origin}${redirectTarget && redirectTarget.startsWith("/") ? redirectTarget : "/profile"}`
-          : "/profile";
-      await authClient.signIn.social({
-        provider: "google",
-        callbackURL,
-      });
-    } catch (err: any) {
-      setFormError(err?.message || "Google sign-in is not available right now.");
-      toast.error(err?.message || "Google sign-in is not available right now.");
-      setGoogleLoading(false);
-    }
+    startGoogleAuthPopup({
+      redirectTarget,
+      onSuccess: async (token, nextPath) => {
+        try {
+          setStoredToken(token);
+          await fetchJwtToken();
+          const profile = await refreshUser();
+          if (!profile) {
+            throw new Error("Your Google account could not be loaded or may be suspended.");
+          }
+          toast.success(`Welcome back, ${profile.name}!`);
+          const destination =
+            nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+              ? nextPath
+              : getDashboardPath(profile.role);
+          router.push(destination);
+        } catch (err: any) {
+          const msg = err?.message || "Could not finalize Google sign-in.";
+          setFormError(msg);
+          toast.error(msg);
+        } finally {
+          setGoogleLoading(false);
+        }
+      },
+      onError: (msg) => {
+        setFormError(msg);
+        toast.error(msg);
+        setGoogleLoading(false);
+      },
+      onClose: () => {
+        setGoogleLoading(false);
+      },
+    });
   };
 
   return (

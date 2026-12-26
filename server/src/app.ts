@@ -16,6 +16,7 @@ import ordersRoutes from "./modules/orders/orders.routes.js";
 import paymentsRoutes, { handleStripeWebhook } from "./modules/payments/payments.routes.js";
 import analyticsRoutes from "./modules/analytics/analytics.routes.js";
 import aiRoutes from "./modules/ai/ai.routes.js";
+import oauthRoutes from "./modules/auth/oauth.routes.js";
 
 const app = express();
 let readyPromise: Promise<void> | null = null;
@@ -113,6 +114,7 @@ app.use(express.json({ limit: "12mb" }));
 app.use(express.urlencoded({ extended: true, limit: "12mb" }));
 
 // Mount versioned modular API routes
+app.use("/api/v1/auth", oauthRoutes);
 app.use("/api/v1/categories", categoriesRoutes);
 app.use("/api/v1/products", productsRoutes);
 app.use("/api/v1/downloads", downloadsRoutes);

@@ -22,8 +22,9 @@ import Swal from "sweetalert2";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { API_BASE_URL, authClient, fetchJwtToken, setStoredToken } from "@/lib/auth-client";
+import { startGoogleAuthPopup } from "@/lib/google-oauth";
 import { useAuth } from "@/context/AuthContext";
-import { uploadImageToImgBB, validatePasswordStrength } from "@/lib/utils";
+import { getDashboardPath, uploadImageToImgBB, validatePasswordStrength } from "@/lib/utils";
 
 function RegisterForm() {
   const router = useRouter();
@@ -55,7 +56,7 @@ function RegisterForm() {
       .catch(() => {});
   }, []);
 
-  const handleGoogleSignUp = async () => {
+  const handleGoogleSignUp = () => {
     setFormError(null);
     if (!googleReady) {
       const msg =
@@ -65,20 +66,39 @@ function RegisterForm() {
       return;
     }
     setGoogleLoading(true);
-    try {
-      const callbackURL =
-        typeof window !== "undefined"
-          ? `${window.location.origin}${redirectTarget && redirectTarget.startsWith("/") ? redirectTarget : "/dashboard/buyer"}`
-          : "/dashboard/buyer";
-      await authClient.signIn.social({
-        provider: "google",
-        callbackURL,
-      });
-    } catch (err: any) {
-      setFormError(err?.message || "Google sign-up is unavailable right now.");
-      toast.error(err?.message || "Google sign-up is unavailable right now.");
-      setGoogleLoading(false);
-    }
+    startGoogleAuthPopup({
+      redirectTarget,
+      onSuccess: async (token, nextPath) => {
+        try {
+          setStoredToken(token);
+          await fetchJwtToken();
+          const profile = await refreshUser();
+          if (!profile) {
+            throw new Error("Could not load your Google account profile.");
+          }
+          toast.success(`Welcome to PixelMart, ${profile.name}!`);
+          const destination =
+            nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+              ? nextPath
+              : getDashboardPath(profile.role);
+          router.push(destination);
+        } catch (err: any) {
+          const msg = err?.message || "Google registration could not be completed.";
+          setFormError(msg);
+          toast.error(msg);
+        } finally {
+          setGoogleLoading(false);
+        }
+      },
+      onError: (msg) => {
+        setFormError(msg);
+        toast.error(msg);
+        setGoogleLoading(false);
+      },
+      onClose: () => {
+        setGoogleLoading(false);
+      },
+    });
   };
 
   const hasMinLen = password.length >= 6;

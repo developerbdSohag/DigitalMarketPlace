@@ -12,15 +12,18 @@ function createAuthInstance(db: Db, client?: MongoClient) {
     socialProviders.google = {
       clientId: env.googleClientId,
       clientSecret: env.googleClientSecret,
+      prompt: "select_account",
     };
   }
+
+  const trustedOrigins = Array.from(new Set([...env.allowedOrigins, env.betterAuthUrl]));
 
   return betterAuth({
     database: mongodbAdapter(db, client ? { client } : undefined),
     secret: env.betterAuthSecret,
     baseURL: env.betterAuthUrl,
     basePath: "/api/auth",
-    trustedOrigins: env.allowedOrigins,
+    trustedOrigins,
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,
