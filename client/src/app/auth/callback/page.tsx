@@ -1,121 +1,158 @@
 "use client";
 
-import React, { useEffect, useState, Suspense } from "react";
+import React, { useEffect, useRef, useState, Suspense } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { fetchJwtToken, setStoredToken } from "@/lib/auth-client";
 import { useAuth } from "@/context/AuthContext";
 import { getDashboardPath } from "@/lib/utils";
-import { mapOAuthError } from "@/lib/google-oauth";
+import {
+  OAUTH_CHANNEL_NAME,
+  OAUTH_STORAGE_KEY,
+  mapOAuthError,
+} from "@/lib/google-oauth";
+
+function notifyParentWindow(payload: Record<string, any>) {
+  // 1. Direct opener postMessage (when COOP did not clear window.opener)
+  try {
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage(payload, window.location.origin);
+    }
+  } catch {
+    // ignore
+  }
+
+  // 2. BroadcastChannel (works even when Google COOP clears window.opener)
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel(OAUTH_CHANNEL_NAME);
+      ch.postMessage(payload);
+      window.setTimeout(() => ch.close(), 150);
+    }
+  } catch {
+    // ignore
+  }
+
+  // 3. localStorage event (fallback for all same-origin tabs)
+  try {
+    window.localStorage.setItem(
+      OAUTH_STORAGE_KEY,
+      JSON.stringify({ ...payload, ts: Date.now() })
+    );
+  } catch {
+    // ignore
+  }
+}
 
 function OAuthCallbackInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { refreshUser } = useAuth();
+  const ranRef = useRef(false);
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("Completing Google sign-in…");
 
   useEffect(() => {
-    let active = true;
+    // Guard against React Strict Mode / re-render running after hash is cleared
+    if (ranRef.current) return;
+    ranRef.current = true;
 
     const run = async () => {
       const errorCode = searchParams.get("error");
-      const hash = typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") : "";
-      const hashParams = new URLSearchParams(hash);
-      const token = hashParams.get("pm_token");
-      const nextPath = hashParams.get("next") || "";
+      const modeParam = searchParams.get("mode");
+      const rawHash = typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") : "";
+      const hashParams = new URLSearchParams(rawHash);
 
-      // Wipe token fragment immediately from address bar
-      if (typeof window !== "undefined" && hash) {
-        window.history.replaceState(null, "", window.location.pathname + window.location.search);
-      }
+      const token = hashParams.get("pm_token") || searchParams.get("pm_token");
+      const nextPath = hashParams.get("next") || searchParams.get("next") || "";
+      const hashMode = hashParams.get("mode") || "";
 
       const isPopup =
-        typeof window !== "undefined" && Boolean(window.opener && !window.opener.closed);
+        modeParam === "popup" ||
+        hashMode === "popup" ||
+        (typeof window !== "undefined" && Boolean(window.opener && !window.opener.closed));
+
+      // Clear token from URL only AFTER extracting it
+      if (typeof window !== "undefined" && rawHash) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
 
       if (errorCode) {
         const msg = mapOAuthError(errorCode);
         if (isPopup) {
-          window.opener.postMessage(
-            { type: "PIXELMART_OAUTH_ERROR", error: errorCode },
-            window.location.origin
-          );
-          window.close();
-          return;
-        }
-        if (active) {
           setStatus("error");
           setMessage(msg);
-          toast.error(msg);
-          window.setTimeout(() => router.replace("/login"), 2000);
+          notifyParentWindow({ type: "PIXELMART_OAUTH_ERROR", error: errorCode });
+          window.setTimeout(() => window.close(), 250);
+          return;
         }
+        setStatus("error");
+        setMessage(msg);
+        toast.error(msg);
+        window.setTimeout(() => router.replace("/login"), 2000);
         return;
       }
 
       if (!token) {
         const msg = "No authentication token received from Google.";
         if (isPopup) {
-          window.opener.postMessage(
-            { type: "PIXELMART_OAUTH_ERROR", error: "session_not_found" },
-            window.location.origin
-          );
-          window.close();
-          return;
-        }
-        if (active) {
           setStatus("error");
           setMessage(msg);
-          toast.error(msg);
-          window.setTimeout(() => router.replace("/login"), 2000);
+          notifyParentWindow({ type: "PIXELMART_OAUTH_ERROR", error: "session_not_found" });
+          window.setTimeout(() => window.close(), 400);
+          return;
         }
+        setStatus("error");
+        setMessage(msg);
+        toast.error(msg);
+        window.setTimeout(() => router.replace("/login"), 2000);
         return;
       }
 
-      // If running inside the centered popup, hand the token cleanly to the parent tab & close
+      // Save token right away on shared origin so both popup and parent have it
+      setStoredToken(token);
+
       if (isPopup) {
         setStatus("success");
         setMessage("Signed in! Returning to PixelMart…");
-        window.opener.postMessage(
-          { type: "PIXELMART_OAUTH_SUCCESS", token, next: nextPath },
-          window.location.origin
-        );
-        window.setTimeout(() => window.close(), 120);
+        notifyParentWindow({
+          type: "PIXELMART_OAUTH_SUCCESS",
+          token,
+          next: nextPath,
+        });
+        window.setTimeout(() => {
+          window.close();
+        }, 200);
         return;
       }
 
-      // Same-tab fallback (if browser blocked popups)
+      // Full-tab fallback flow
       try {
-        setStoredToken(token);
         await fetchJwtToken();
         const profile = await refreshUser();
         if (!profile) {
           throw new Error("Could not load your Google profile.");
         }
-        if (active) {
-          setStatus("success");
-          setMessage(`Welcome to PixelMart, ${profile.name}!`);
-          toast.success(`Welcome, ${profile.name}!`);
-          const destination =
-            nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
-              ? nextPath
-              : getDashboardPath(profile.role);
-          router.replace(destination);
-        }
+        setStatus("success");
+        setMessage(`Welcome to PixelMart, ${profile.name}!`);
+        toast.success(`Welcome, ${profile.name}!`);
+        const destination =
+          nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+            ? nextPath
+            : getDashboardPath(profile.role);
+        router.replace(destination);
       } catch (err: any) {
-        if (active) {
-          setStatus("error");
-          setMessage(err?.message || "Failed to finalize Google sign-in.");
-          toast.error(err?.message || "Failed to finalize Google sign-in.");
-          window.setTimeout(() => router.replace("/login"), 2000);
-        }
+        const msg = err?.message || "Failed to finalize Google sign-in.";
+        setStatus("error");
+        setMessage(msg);
+        toast.error(msg);
+        window.setTimeout(() => router.replace("/login"), 2000);
       }
     };
 
     run();
-    return () => {
-      active = false;
-    };
   }, [router, searchParams, refreshUser]);
 
   return (
@@ -130,10 +167,18 @@ function OAuthCallbackInner() {
           {status === "loading"
             ? "Connecting Google Account"
             : status === "success"
-            ? "Authentication Complete"
+            ? "Signed In Successfully"
             : "Sign-In Interrupted"}
         </h1>
         <p className="mt-2 text-xs leading-relaxed text-slate-300">{message}</p>
+        {status !== "loading" && (
+          <Link
+            href={status === "success" ? "/dashboard/buyer" : "/login"}
+            className="mt-5 inline-flex h-9 items-center justify-center rounded-full bg-white/10 px-4 text-xs font-semibold text-white transition hover:bg-white/20"
+          >
+            {status === "success" ? "Continue to Dashboard" : "Back to Sign In"}
+          </Link>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,8 @@
 import { API_BASE_URL } from "@/lib/auth-client";
 
+export const OAUTH_CHANNEL_NAME = "pixelmart_oauth";
+export const OAUTH_STORAGE_KEY = "pm_oauth_event";
+
 export interface GooglePopupOptions {
   redirectTarget?: string | null;
   onSuccess: (token: string, nextPath: string) => void | Promise<void>;
@@ -22,8 +25,9 @@ export function mapOAuthError(code?: string | null): string {
 }
 
 /**
- * Opens Google's native "Choose an account" flow in a sleek centered popup window
- * (matching modern SaaS / Foodpanda UX) with an automatic same-tab fallback if blocked.
+ * Opens Google's native "Choose an account" flow in a sleek centered popup window.
+ * Listens across window.postMessage, BroadcastChannel, and localStorage storage events
+ * so Google's Cross-Origin-Opener-Policy (which clears window.opener) can never break handoff.
  */
 export function startGoogleAuthPopup({
   redirectTarget,
@@ -37,9 +41,20 @@ export function startGoogleAuthPopup({
       ? redirectTarget
       : "";
 
-  const startUrl = `${API_BASE_URL}/api/v1/auth/google-start?clientOrigin=${encodeURIComponent(
-    clientOrigin
-  )}${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ""}`;
+  const params = new URLSearchParams({
+    clientOrigin,
+    mode: "popup",
+  });
+  if (safeNext) params.set("next", safeNext);
+
+  const startUrl = `${API_BASE_URL}/api/v1/auth/google-start?${params.toString()}`;
+
+  // Clear any stale storage event before starting
+  try {
+    window.localStorage.removeItem(OAUTH_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
 
   // Centered popup geometry
   const width = 500;
@@ -55,13 +70,15 @@ export function startGoogleAuthPopup({
 
   const popup = window.open("about:blank", "pixelmart_google_auth", features);
 
-  // If popup blocker prevented opening a window, fall back cleanly to same-tab OAuth
+  // If browser blocked popups, fall back smoothly to same-tab OAuth
   if (!popup || popup.closed || typeof popup.closed === "undefined") {
-    window.location.href = startUrl;
+    const tabParams = new URLSearchParams({ clientOrigin });
+    if (safeNext) tabParams.set("next", safeNext);
+    window.location.href = `${API_BASE_URL}/api/v1/auth/google-start?${tabParams.toString()}`;
     return () => {};
   }
 
-  // Paint an instant polished splash while redirecting to Google
+  // Paint instant dark splash while redirecting to Google
   try {
     popup.document.write(
       `<!doctype html><html><head><title>Sign in with Google · PixelMart</title><meta name="viewport" content="width=device-width,initial-scale=1"/></head>` +
@@ -79,38 +96,84 @@ export function startGoogleAuthPopup({
 
   let finished = false;
   let closeTimer: number | null = null;
+  let channel: BroadcastChannel | null = null;
 
   const cleanup = () => {
-    window.removeEventListener("message", handleMessage);
+    window.removeEventListener("message", handleWindowMessage);
+    window.removeEventListener("storage", handleStorageEvent);
+    if (channel) {
+      try {
+        channel.close();
+      } catch {
+        // ignore
+      }
+      channel = null;
+    }
     if (closeTimer !== null) {
       window.clearInterval(closeTimer);
       closeTimer = null;
     }
   };
 
-  const handleMessage = (event: MessageEvent) => {
-    if (event.origin !== window.location.origin) return;
-    const payload = event.data;
-    if (!payload || typeof payload !== "object") return;
-
+  const deliver = (payload: any) => {
+    if (finished || !payload || typeof payload !== "object") return;
     if (payload.type === "PIXELMART_OAUTH_SUCCESS" && payload.token) {
       finished = true;
       cleanup();
+      try {
+        window.localStorage.removeItem(OAUTH_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
       Promise.resolve(onSuccess(String(payload.token), String(payload.next || "")));
     } else if (payload.type === "PIXELMART_OAUTH_ERROR") {
       finished = true;
       cleanup();
+      try {
+        window.localStorage.removeItem(OAUTH_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
       onError(mapOAuthError(payload.error));
     }
   };
 
-  window.addEventListener("message", handleMessage);
+  const handleWindowMessage = (event: MessageEvent) => {
+    if (event.origin !== window.location.origin) return;
+    deliver(event.data);
+  };
+
+  const handleStorageEvent = (event: StorageEvent) => {
+    if (event.key !== OAUTH_STORAGE_KEY || !event.newValue) return;
+    try {
+      deliver(JSON.parse(event.newValue));
+    } catch {
+      // ignore malformed payload
+    }
+  };
+
+  window.addEventListener("message", handleWindowMessage);
+  window.addEventListener("storage", handleStorageEvent);
+
+  if (typeof BroadcastChannel !== "undefined") {
+    try {
+      channel = new BroadcastChannel(OAUTH_CHANNEL_NAME);
+      channel.onmessage = (event) => deliver(event.data);
+    } catch {
+      channel = null;
+    }
+  }
 
   closeTimer = window.setInterval(() => {
     if (popup.closed && !finished) {
-      finished = true;
-      cleanup();
-      onClose?.();
+      // Small grace delay in case a storage/broadcast event arrived right as popup closed
+      window.setTimeout(() => {
+        if (!finished) {
+          finished = true;
+          cleanup();
+          onClose?.();
+        }
+      }, 250);
     }
   }, 350);
 

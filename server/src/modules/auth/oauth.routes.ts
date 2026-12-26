@@ -37,17 +37,20 @@ function resolveSafeNextPath(raw?: string): string {
 router.get("/google-start", async (req: Request, res: Response) => {
   const clientOrigin = resolveSafeClientOrigin(req.query.clientOrigin as string | undefined);
   const nextPath = resolveSafeNextPath(req.query.next as string | undefined);
+  const mode = req.query.mode === "popup" ? "popup" : "";
+  const modeQs = mode ? `mode=popup&` : "";
   const clientCallback = `${clientOrigin}/auth/callback`;
 
   if (!env.googleClientId || !env.googleClientSecret) {
-    return res.redirect(`${clientCallback}?error=google_not_configured`);
+    return res.redirect(`${clientCallback}?${modeQs}error=google_not_configured`);
   }
 
   try {
-    const bridgeUrl = `${env.betterAuthUrl}/api/v1/auth/oauth-bridge?clientOrigin=${encodeURIComponent(
-      clientOrigin
-    )}&next=${encodeURIComponent(nextPath)}`;
-    const errorCallbackURL = `${clientCallback}?error=google_cancelled`;
+    const bridgeParams = new URLSearchParams({ clientOrigin });
+    if (nextPath) bridgeParams.set("next", nextPath);
+    if (mode) bridgeParams.set("mode", mode);
+    const bridgeUrl = `${env.betterAuthUrl}/api/v1/auth/oauth-bridge?${bridgeParams.toString()}`;
+    const errorCallbackURL = `${clientCallback}?${modeQs}error=google_cancelled`;
 
     const auth = getAuth();
     const internalReq = new Request(`${env.betterAuthUrl}/api/auth/sign-in/social`, {
@@ -100,6 +103,8 @@ router.get("/google-start", async (req: Request, res: Response) => {
 router.get("/oauth-bridge", async (req: Request, res: Response) => {
   const clientOrigin = resolveSafeClientOrigin(req.query.clientOrigin as string | undefined);
   const nextPath = resolveSafeNextPath(req.query.next as string | undefined);
+  const mode = req.query.mode === "popup" ? "popup" : "";
+  const modeQs = mode ? `mode=popup&` : "";
   const clientCallback = `${clientOrigin}/auth/callback`;
 
   try {
@@ -110,18 +115,22 @@ router.get("/oauth-bridge", async (req: Request, res: Response) => {
 
     const sessionToken = session?.session?.token;
     if (!session || !sessionToken) {
-      return res.redirect(`${clientCallback}?error=session_not_found`);
+      console.warn("[oauth-bridge] no session cookie found on bridge request");
+      return res.redirect(`${clientCallback}?${modeQs}error=session_not_found`);
     }
 
     if ((session.user as any)?.status === "blocked") {
-      return res.redirect(`${clientCallback}?error=account_blocked`);
+      return res.redirect(`${clientCallback}?${modeQs}error=account_blocked`);
     }
 
     const fragment = new URLSearchParams({ pm_token: sessionToken });
     if (nextPath) fragment.set("next", nextPath);
-    return res.redirect(302, `${clientCallback}#${fragment.toString()}`);
-  } catch {
-    return res.redirect(`${clientCallback}?error=oauth_bridge_failed`);
+    if (mode) fragment.set("mode", mode);
+    const cbUrl = `${clientCallback}${mode ? "?mode=popup" : ""}#${fragment.toString()}`;
+    return res.redirect(302, cbUrl);
+  } catch (err) {
+    console.error("[oauth-bridge] error:", err);
+    return res.redirect(`${clientCallback}?${modeQs}error=oauth_bridge_failed`);
   }
 });
 
