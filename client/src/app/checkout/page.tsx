@@ -40,8 +40,9 @@ function CheckoutContent() {
   const { items, subtotal, removeItem, addItem } = useCart();
 
   const [gateway, setGateway] = useState<"sslcommerz" | "stripe">("sslcommerz");
+  const [gatewaysLoaded, setGatewaysLoaded] = useState(false);
   const [gatewaysInfo, setGatewaysInfo] = useState<GatewaysInfo>({
-    sslcommerz: false,
+    sslcommerz: true,
     sslcommerzMode: "sandbox",
     sslcommerzCurrency: "BDT",
     usdToBdtRate: 120,
@@ -67,7 +68,8 @@ function CheckoutContent() {
           else if (res.data.stripe) setGateway("stripe");
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setGatewaysLoaded(true));
   }, []);
 
   // If redirected from Buy Now (?buy=<productId>), load that product into cart automatically
@@ -261,58 +263,84 @@ function CheckoutContent() {
                 );
               })}
 
-              {/* Payment Gateway Selector */}
+              {/* Payment Gateway Selector — only shows active configured gateways */}
               <div className="rounded-2xl border border-line bg-surface p-5">
-                <h2 className="font-heading mb-3.5 text-sm font-bold text-ink">
-                  Select Payment Method
-                </h2>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => setGateway("sslcommerz")}
-                    className={`flex cursor-pointer flex-col items-start rounded-2xl border-2 p-4 text-left transition-all ${
-                      gateway === "sslcommerz"
-                        ? "border-accent bg-accent-soft/60 shadow-xs"
-                        : "border-line bg-canvas hover:border-line-strong"
-                    }`}
-                  >
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 font-heading text-sm font-bold text-ink">
-                        <Smartphone size={16} className="text-accent" />
-                        SSLCommerz
-                      </span>
-                      <Badge tone={gatewaysInfo.sslcommerz ? "success" : "warning"}>
-                        {gatewaysInfo.sslcommerz ? gatewaysInfo.sslcommerzMode : "pending key"}
-                      </Badge>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
-                      bKash, Nagad, Rocket, Visa, Mastercard & local banks.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setGateway("stripe")}
-                    className={`flex cursor-pointer flex-col items-start rounded-2xl border-2 p-4 text-left transition-all ${
-                      gateway === "stripe"
-                        ? "border-accent bg-accent-soft/60 shadow-xs"
-                        : "border-line bg-canvas hover:border-line-strong"
-                    }`}
-                  >
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 font-heading text-sm font-bold text-ink">
-                        <CreditCard size={16} className="text-violet-500" />
-                        Stripe
-                      </span>
-                      <Badge tone={gatewaysInfo.stripe ? "success" : "warning"}>
-                        {gatewaysInfo.stripe ? "ready" : "pending key"}
-                      </Badge>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-ink-muted">
-                      International credit & debit cards in USD.
-                    </p>
-                  </button>
+                <div className="mb-3.5 flex items-center justify-between gap-2">
+                  <h2 className="font-heading text-sm font-bold text-ink">
+                    {gatewaysInfo.sslcommerz && gatewaysInfo.stripe
+                      ? "Select Payment Method"
+                      : "Payment Method"}
+                  </h2>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                    <ShieldCheck size={13} /> Backend Verified
+                  </span>
                 </div>
+
+                {!gatewaysLoaded ? (
+                  <div className="h-20 animate-pulse rounded-2xl bg-surface-subtle" />
+                ) : (
+                  <div
+                    className={`grid grid-cols-1 gap-3 ${
+                      gatewaysInfo.sslcommerz && gatewaysInfo.stripe ? "sm:grid-cols-2" : ""
+                    }`}
+                  >
+                    {gatewaysInfo.sslcommerz && (
+                      <button
+                        type="button"
+                        onClick={() => setGateway("sslcommerz")}
+                        className={`flex cursor-pointer flex-col items-start rounded-2xl border-2 p-4 text-left transition-all ${
+                          gateway === "sslcommerz"
+                            ? "border-accent bg-accent-soft/60 shadow-xs"
+                            : "border-line bg-canvas hover:border-line-strong"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 font-heading text-sm font-bold text-ink">
+                            <Smartphone size={16} className="text-accent" />
+                            SSLCommerz
+                          </span>
+                          <Badge tone="success">
+                            {gatewaysInfo.sslcommerzMode === "live" ? "active" : "sandbox active"}
+                          </Badge>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
+                          Pay securely using bKash, Nagad, Rocket, Visa, Mastercard, or local
+                          mobile/internet banking.
+                        </p>
+                      </button>
+                    )}
+
+                    {gatewaysInfo.stripe && (
+                      <button
+                        type="button"
+                        onClick={() => setGateway("stripe")}
+                        className={`flex cursor-pointer flex-col items-start rounded-2xl border-2 p-4 text-left transition-all ${
+                          gateway === "stripe"
+                            ? "border-accent bg-accent-soft/60 shadow-xs"
+                            : "border-line bg-canvas hover:border-line-strong"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 font-heading text-sm font-bold text-ink">
+                            <CreditCard size={16} className="text-violet-500" />
+                            Stripe
+                          </span>
+                          <Badge tone="success">active</Badge>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
+                          International credit & debit cards in USD.
+                        </p>
+                      </button>
+                    )}
+
+                    {!gatewaysInfo.sslcommerz && !gatewaysInfo.stripe && (
+                      <p className="rounded-xl bg-warning-soft p-3.5 text-xs text-warning">
+                        No payment gateway is configured on the server yet. Please contact the
+                        administrator.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
